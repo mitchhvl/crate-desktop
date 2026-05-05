@@ -18,9 +18,6 @@ env/
 dist/
 build/build/
 
-# Generated assets
-app/icon.png
-
 # macOS
 .DS_Store
 **/.DS_Store
