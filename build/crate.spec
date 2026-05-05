@@ -33,6 +33,14 @@ datas += [
     (str(ROOT / "app" / "icon.png"), "app"),
 ]
 
+# Pick the best icon format per platform
+if sys.platform == "darwin":
+    _icon = str(ROOT / "app" / "icon.icns")
+elif sys.platform.startswith("win"):
+    _icon = str(ROOT / "app" / "icon.ico") if (ROOT / "app" / "icon.ico").exists() else str(ROOT / "app" / "icon.png")
+else:
+    _icon = str(ROOT / "app" / "icon.png")
+
 # Uvicorn protocol modules are loaded by string and easy to miss.
 hiddenimports += [
     "uvicorn.logging",
@@ -73,7 +81,7 @@ exe = EXE(
     upx=False,
     console=False,
     disable_windowed_traceback=False,
-    icon=str(ROOT / "app" / "icon.png"),
+    icon=_icon,
 )
 
 coll = COLLECT(
@@ -91,7 +99,7 @@ if sys.platform == "darwin":
     app = BUNDLE(
         coll,
         name="Crate.app",
-        icon=str(ROOT / "app" / "icon.png"),
+        icon=_icon,
         bundle_identifier="nl.crate.app",
         info_plist={
             "CFBundleName": "Crate",
