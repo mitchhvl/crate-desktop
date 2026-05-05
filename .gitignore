@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg
+*.egg-info/
+dist/
+build/build/
+*.so
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# PyInstaller output
+dist/
+build/build/
+
+# Generated assets
+app/icon.png
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Crate runtime data (cookies, scans, settings are local)
+*.db
+
+# Editor
+.idea/
+.vscode/
+*.swp
+*.swo
