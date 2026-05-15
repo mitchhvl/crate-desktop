@@ -127,6 +127,9 @@ class QueueManager:
             if not job:
                 return
             phase = kwargs.get("phase")
+            terminal = (JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED)
+            if job.status in terminal and phase in ("downloading", "converting", "error_log", "child_failed"):
+                return
             if phase == "downloading":
                 if job.status != JobStatus.DOWNLOADING:
                     job.status = JobStatus.DOWNLOADING
@@ -146,8 +149,38 @@ class QueueManager:
                 await self._emit("job_update", job)
                 return
             elif phase == "error_log":
+                if kwargs.get("error"):
+                    job.error = kwargs.get("error")
                 job.error_log = kwargs.get("error_log")
                 await self._emit("job_update", job)
+                return
+            elif phase == "child_complete":
+                idx = kwargs.get("playlist_index")
+                if idx is not None:
+                    self._upsert_child(
+                        job,
+                        int(idx),
+                        title=kwargs.get("title"),
+                        artist=kwargs.get("artist"),
+                        status=JobStatus.COMPLETED,
+                        progress=100.0,
+                        file=kwargs.get("file"),
+                    )
+                    await self._emit("job_update", job)
+                return
+            elif phase == "child_failed":
+                idx = kwargs.get("playlist_index")
+                if idx is not None:
+                    self._upsert_child(
+                        job,
+                        int(idx),
+                        title=kwargs.get("title"),
+                        artist=kwargs.get("artist"),
+                        status=JobStatus.FAILED,
+                        progress=100.0,
+                        error=kwargs.get("error"),
+                    )
+                    await self._emit("job_update", job)
                 return
 
             for k in ("progress", "speed", "eta", "title", "artist", "playlist_title",

@@ -24,6 +24,12 @@ build/build/
 
 # Crate runtime data (cookies, scans, settings are local)
 *.db
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
 
 # Editor
 .idea/

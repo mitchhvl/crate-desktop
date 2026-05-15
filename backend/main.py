@@ -9,10 +9,9 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Deque, Dict, List, Optional
-from urllib.parse import quote_plus
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, status
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from platformdirs import user_data_dir, user_downloads_dir
@@ -101,6 +100,10 @@ def load_settings() -> Settings:
 def save_settings(s: Settings) -> None:
     SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
     SETTINGS_PATH.write_text(s.model_dump_json(indent=2))
+    try:
+        SETTINGS_PATH.chmod(0o600)
+    except OSError:
+        pass
 
 
 class ConnectionManager:
@@ -189,19 +192,44 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Crate", version=VERSION, lifespan=lifespan)
 
 
-def _allowed_origins(port: Optional[int]) -> List[str]:
-    if not port:
-        return ["http://127.0.0.1", "http://localhost"]
-    return [f"http://127.0.0.1:{port}", f"http://localhost:{port}"]
+def _is_loopback_host(value: Optional[str]) -> bool:
+    if not value:
+        return False
+    try:
+        host = urlparse(f"//{value.rsplit('@', 1)[-1]}").hostname or ""
+    except Exception:
+        host = ""
+    host = host.lower()
+    return host in {"127.0.0.1", "localhost", "::1"}
 
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+def _is_loopback_origin(value: Optional[str]) -> bool:
+    if not value:
+        return True
+    try:
+        parsed = urlparse(value)
+    except Exception:
+        return False
+    return parsed.scheme in {"http", "https"} and _is_loopback_host(parsed.netloc)
+
+
+@app.middleware("http")
+async def local_origin_mw(request: Request, call_next: Callable):
+    if not _is_loopback_host(request.headers.get("host")):
+        return JSONResponse({"detail": "invalid host"}, status_code=403)
+    origin = request.headers.get("origin")
+    if not _is_loopback_origin(origin):
+        return JSONResponse({"detail": "invalid origin"}, status_code=403)
+    if request.method == "OPTIONS":
+        response = JSONResponse({"ok": True})
+        response.headers["Access-Control-Allow-Methods"] = "GET,POST,PUT,DELETE,OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type,Authorization"
+    else:
+        response = await call_next(request)
+    if origin:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Vary"] = "Origin"
+    return response
 
 
 @app.middleware("http")
@@ -454,6 +482,9 @@ async def queue_scan_tracks(scan_id: str, payload: ScanQueueRequest):
 
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
+    if not _is_loopback_host(ws.headers.get("host")) or not _is_loopback_origin(ws.headers.get("origin")):
+        await ws.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
     await state.ws.connect(ws)
     try:
         await ws.send_json({"type": "hello", "version": VERSION})

@@ -14,6 +14,15 @@ SPOTIFY_AUTH = {"sp_dc", "sp_key", "sp_t"}
 SOUNDCLOUD_AUTH = {"oauth_token", "sc_anonymous_id"}
 
 
+def _write_private_text(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+
+
 def detect_platform(domains: List[str]) -> Platform:
     joined = " ".join(d.lower() for d in domains)
     if "music.youtube.com" in joined:
@@ -87,7 +96,7 @@ class CookieStore:
 
     def _save_index(self) -> None:
         data = {"entries": [e.model_dump(mode="json") for e in self.entries.values()]}
-        self.index_path.write_text(json.dumps(data, indent=2))
+        _write_private_text(self.index_path, json.dumps(data, indent=2))
 
     def list(self) -> List[CookieEntry]:
         return sorted(self.entries.values(), key=lambda e: e.created_at, reverse=True)
@@ -125,7 +134,7 @@ class CookieStore:
         path = self.dir / entry.filename
         if not content.lstrip().startswith("# Netscape"):
             content = "# Netscape HTTP Cookie File\n" + content
-        path.write_text(content)
+        _write_private_text(path, content)
 
         self.entries[entry.id] = entry
         self._save_index()

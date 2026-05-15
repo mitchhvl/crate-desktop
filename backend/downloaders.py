@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import html as html_lib
+import json
 import logging
 import re
 import threading
@@ -15,6 +17,8 @@ log = logging.getLogger("crate.dl")
 
 
 _ILLEGAL = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+SPOTDL_TRACK_TIMEOUT_SECONDS = 90
+YTDLP_SEARCH_FALLBACK_TIMEOUT_SECONDS = 120
 
 
 def sanitize_component(name: str, max_len: int = 200) -> str:
@@ -75,6 +79,16 @@ def _format_eta(seconds: Optional[float]) -> Optional[str]:
 
 class YtCancelled(Exception):
     pass
+
+
+class SpotifyDownloadError(RuntimeError):
+    pass
+
+
+class SpotifySongRef:
+    def __init__(self, artist: str, name: str) -> None:
+        self.artist = artist
+        self.name = name
 
 
 class YtDlpDownloader:
@@ -235,6 +249,24 @@ class YtDlpDownloader:
             opts["cookiefile"] = str(self.cookie_file)
         return opts
 
+    def _resolved_produced_files(self) -> List[str]:
+        resolved: List[str] = []
+        seen = set()
+        target_ext = self.fmt.value
+        for raw in self._produced:
+            p = Path(raw)
+            candidates = [p]
+            if target_ext:
+                candidates.append(p.with_suffix(f".{target_ext}"))
+            candidates.extend(p.with_suffix(ext) for ext in (".mp3", ".m4a", ".flac", ".opus", ".wav"))
+
+            chosen = next((c for c in candidates if c.exists()), p)
+            key = str(chosen)
+            if key not in seen:
+                resolved.append(key)
+                seen.add(key)
+        return resolved
+
     async def download(self, url: str, subfolder: Optional[str]) -> List[str]:
         from yt_dlp import YoutubeDL  # local import to keep startup fast
 
@@ -252,7 +284,7 @@ class YtDlpDownloader:
             if tail:
                 self._run_cb(phase="error_log", error_log=tail)
             raise
-        return list(self._produced)
+        return self._resolved_produced_files()
 
     def error_log(self) -> str:
         return self._capture_logger.tail() if hasattr(self, "_capture_logger") else ""
@@ -326,6 +358,115 @@ class SpotdlDownloader:
         except Exception as exc:
             log.warning("progress callback failed: %s", exc)
 
+    async def _download_with_ytdlp_search(self, query: str, subfolder: Optional[str]) -> Optional[str]:
+        from yt_dlp import YoutubeDL
+
+        out_dir = self.download_dir
+        if subfolder:
+            out_dir = out_dir / sanitize_component(subfolder)
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        filename = sanitize_component(query)
+        outtmpl = str(out_dir / f"{filename}.%(ext)s")
+        produced: List[str] = []
+
+        codec = self.fmt.value
+        opts: Dict = {
+            "format": "bestaudio/best",
+            "outtmpl": outtmpl,
+            "windowsfilenames": True,
+            "restrictfilenames": False,
+            "noplaylist": True,
+            "ignoreerrors": False,
+            "quiet": True,
+            "no_warnings": True,
+            "noprogress": True,
+            "max_downloads": 1,
+            "postprocessors": [
+                {
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": codec,
+                    "preferredquality": str(self.bitrate) if self.fmt not in (AudioFormat.FLAC, AudioFormat.WAV) else "0",
+                },
+                {"key": "FFmpegMetadata", "add_metadata": True},
+            ],
+        }
+
+        def postprocessor_hook(d: Dict) -> None:
+            if self.cancel_event.is_set():
+                raise YtCancelled("cancelled")
+            if d.get("status") == "finished":
+                info = d.get("info_dict") or {}
+                path = info.get("filepath") or info.get("_filename")
+                if path:
+                    produced.append(str(path))
+
+        opts["postprocessor_hooks"] = [postprocessor_hook]
+
+        def run() -> None:
+            from yt_dlp.utils import MaxDownloadsReached
+
+            with YoutubeDL(opts) as ydl:
+                try:
+                    ydl.download([f"ytsearch1:{query}"])
+                except MaxDownloadsReached:
+                    pass
+
+        await asyncio.wait_for(asyncio.to_thread(run), timeout=YTDLP_SEARCH_FALLBACK_TIMEOUT_SECONDS)
+
+        candidates: List[Path] = []
+        for raw in produced:
+            p = Path(raw)
+            candidates.extend([p, p.with_suffix(f".{codec}")])
+        candidates.extend(out_dir.glob(f"{filename}.*"))
+        for candidate in candidates:
+            if candidate.exists() and candidate.is_file():
+                return str(candidate)
+        return None
+
+    async def _songs_from_spotify_embed(self, url: str) -> Tuple[List[SpotifySongRef], Optional[str]]:
+        parsed = urlparse(url)
+        if "open.spotify.com" not in parsed.netloc:
+            return [], None
+        parts = [p for p in parsed.path.split("/") if p]
+        if len(parts) < 2:
+            return [], None
+
+        entity_type, entity_id = parts[0], parts[1]
+        if entity_type not in {"playlist", "album", "track"}:
+            return [], None
+
+        embed_url = f"https://open.spotify.com/embed/{entity_type}/{entity_id}"
+
+        def fetch() -> str:
+            import httpx
+
+            headers = {"User-Agent": "Mozilla/5.0 Crate/0.1"}
+            with httpx.Client(follow_redirects=True, timeout=15.0, headers=headers) as client:
+                response = client.get(embed_url)
+                response.raise_for_status()
+                return response.text
+
+        text = await asyncio.to_thread(fetch)
+        match = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', text, re.S)
+        if not match:
+            return [], None
+
+        data = json.loads(html_lib.unescape(match.group(1)))
+        entity = data["props"]["pageProps"]["state"]["data"]["entity"]
+        playlist_title = entity.get("name") or entity.get("title")
+        tracks = entity.get("trackList") or []
+        if not tracks and entity.get("type") == "track":
+            tracks = [entity]
+
+        songs: List[SpotifySongRef] = []
+        for track in tracks:
+            title = (track.get("title") or "").strip()
+            artist = (track.get("subtitle") or "").replace("\xa0", " ").strip()
+            if title and artist:
+                songs.append(SpotifySongRef(artist=artist, name=title))
+        return songs, playlist_title
+
     async def download(self, url: str, subfolder: Optional[str]) -> List[str]:
         from spotdl import Spotdl
         from spotdl.utils.config import DEFAULT_CONFIG
@@ -353,15 +494,53 @@ class SpotdlDownloader:
         if self.cookie_file and Path(self.cookie_file).exists():
             downloader_settings["cookie_file"] = str(self.cookie_file)
 
-        def make_spotdl():
-            return Spotdl(
-                client_id=client_id,
-                client_secret=client_secret,
-                downloader_settings=downloader_settings,
-            )
+        class ExistingSpotifyClientSpotdl:
+            def __init__(self, settings: Dict) -> None:
+                from spotdl.download.downloader import Downloader
 
-        spotdl = await asyncio.to_thread(make_spotdl)
-        songs = await asyncio.to_thread(spotdl.search, [url])
+                self.downloader = Downloader(settings=settings)
+
+            def search(self, query: List[str]):
+                from spotdl.utils.search import parse_query
+
+                settings = self.downloader.settings
+                return parse_query(
+                    query=query,
+                    threads=settings["threads"],
+                    use_ytm_data=settings["ytm_data"],
+                    playlist_numbering=settings["playlist_numbering"],
+                    album_type=settings["album_type"],
+                    playlist_retain_track_cover=settings["playlist_retain_track_cover"],
+                )
+
+            def download(self, song):
+                return self.downloader.download_song(song)
+
+        def make_spotdl(settings: Dict):
+            try:
+                return Spotdl(
+                    client_id=client_id,
+                    client_secret=client_secret,
+                    downloader_settings=settings,
+                )
+            except Exception as exc:
+                if "spotify client has already been initialized" not in str(exc).lower():
+                    raise
+                return ExistingSpotifyClientSpotdl(settings)
+
+        spotdl = None
+        has_cookie_fallback = bool(downloader_settings.get("cookie_file"))
+
+        playlist_title = None
+        try:
+            songs, playlist_title = await self._songs_from_spotify_embed(url)
+        except Exception as exc:
+            log.warning("spotify embed metadata failed: %s", exc)
+            songs = []
+
+        if not songs:
+            spotdl = await asyncio.to_thread(make_spotdl, downloader_settings)
+            songs = await asyncio.to_thread(spotdl.search, [url])
         if not songs:
             return []
 
@@ -371,29 +550,118 @@ class SpotdlDownloader:
             progress=0.0,
             playlist_total=total if total > 1 else None,
             playlist_index=0 if total > 1 else None,
+            playlist_title=playlist_title,
         )
 
         files: List[str] = []
+        failures: List[str] = []
         for i, song in enumerate(songs):
             if self.cancel_event.is_set():
                 break
 
             track_title = f"{getattr(song, 'artist', '') or ''} - {getattr(song, 'name', '') or ''}".strip(" -")
+            child_index = i + 1
             self._run_cb(
                 phase="downloading",
                 progress=(i / total) * 100.0 if total else 0.0,
                 title=getattr(song, "name", None),
                 artist=getattr(song, "artist", None),
-                playlist_index=(i + 1) if total > 1 else None,
+                playlist_index=child_index if total > 1 else None,
                 playlist_total=total if total > 1 else None,
+                playlist_title=playlist_title,
                 current_track_title=track_title or None,
             )
             try:
-                _song, path = await asyncio.to_thread(spotdl.download, song)
+                async def download_current_settings():
+                    return await asyncio.wait_for(
+                        asyncio.to_thread(spotdl.download, song),
+                        timeout=SPOTDL_TRACK_TIMEOUT_SECONDS,
+                    )
+
+                async def download_without_cookie():
+                    old_cookie = spotdl.downloader.settings.get("cookie_file")
+                    spotdl.downloader.settings["cookie_file"] = None
+                    try:
+                        return await download_current_settings()
+                    finally:
+                        spotdl.downloader.settings["cookie_file"] = old_cookie
+
+                path = None
+                if track_title and not self.cancel_event.is_set():
+                    try:
+                        path = await self._download_with_ytdlp_search(track_title, subfolder)
+                    except Exception as exc:
+                        log.warning("direct yt-dlp search failed for %s: %s", track_title, exc)
+
+                try:
+                    if not path and spotdl is not None:
+                        _song, path = await download_current_settings()
+                except Exception:
+                    if spotdl is None or not has_cookie_fallback or self.cancel_event.is_set():
+                        raise
+                    log.info("spotdl retrying %s without YouTube cookies", track_title)
+                    _song, path = await download_without_cookie()
+
+                if not path and spotdl is not None and has_cookie_fallback and not self.cancel_event.is_set():
+                    log.info("spotdl returned no file for %s; retrying without YouTube cookies", track_title)
+                    _song, path = await download_without_cookie()
+
+                if not path and track_title and not self.cancel_event.is_set():
+                    log.info("spotdl returned no file for %s; retrying with direct yt-dlp search", track_title)
+                    path = await self._download_with_ytdlp_search(track_title, subfolder)
+
                 if path:
                     files.append(str(path))
+                    self._run_cb(
+                        phase="child_complete",
+                        playlist_index=child_index,
+                        playlist_total=total if total > 1 else None,
+                        title=getattr(song, "name", None),
+                        artist=getattr(song, "artist", None),
+                        file=str(path),
+                    )
+                else:
+                    msg = "spotdl returned no output file"
+                    failures.append(f"{track_title or f'track {child_index}'}: {msg}")
+                    self._run_cb(
+                        phase="child_failed",
+                        playlist_index=child_index,
+                        playlist_total=total if total > 1 else None,
+                        title=getattr(song, "name", None),
+                        artist=getattr(song, "artist", None),
+                        error=msg,
+                    )
+            except asyncio.TimeoutError:
+                msg = f"timed out after {SPOTDL_TRACK_TIMEOUT_SECONDS} seconds"
+                log.warning("spotdl timed out for %s", track_title)
+                failures.append(f"{track_title or f'track {child_index}'}: {msg}")
+                self._run_cb(
+                    phase="child_failed",
+                    playlist_index=child_index,
+                    playlist_total=total if total > 1 else None,
+                    title=getattr(song, "name", None),
+                    artist=getattr(song, "artist", None),
+                    error=msg,
+                )
             except Exception as exc:
-                log.warning("spotdl failed for %s: %s", track_title, exc)
+                msg = str(exc) or exc.__class__.__name__
+                log.warning("spotdl failed for %s: %s", track_title, msg)
+                failures.append(f"{track_title or f'track {child_index}'}: {msg}")
+                self._run_cb(
+                    phase="child_failed",
+                    playlist_index=child_index,
+                    playlist_total=total if total > 1 else None,
+                    title=getattr(song, "name", None),
+                    artist=getattr(song, "artist", None),
+                    error=msg,
+                )
+
+        if failures:
+            summary = f"{len(failures)} of {total} Spotify track(s) failed"
+            details = "\n".join(failures[-25:])
+            self._run_cb(phase="error_log", error=summary, error_log=details)
+            if not files and not self.cancel_event.is_set():
+                raise SpotifyDownloadError(f"{summary}. Last error: {failures[-1]}")
 
         if not self.cancel_event.is_set():
             self._run_cb(phase="converting", progress=99.0)
