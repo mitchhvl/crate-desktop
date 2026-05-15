@@ -36,6 +36,23 @@ A native window opens (WKWebView on macOS) loading the Crate UI from `http://127
 
 The Settings panel's *Browse…* button now opens a native macOS folder picker (via `window.pywebview.api.pick_folder`).
 
+## Releases
+
+Tagged versions are built by GitHub Actions and published as GitHub Release assets:
+
+- `Crate-macOS-arm64.zip`
+- `Crate-windows-x64.zip`
+- `Crate-linux-x64.tar.gz`
+
+Create a release by pushing a version tag:
+
+```bash
+git tag v0.1.1
+git push origin v0.1.1
+```
+
+The release workflow bundles `ffmpeg` and `ffprobe` when they are available on the build runner.
+
 ## Phase 4 — packaging
 
 ```bash
@@ -49,6 +66,8 @@ Outputs:
 - Windows → `dist/Crate/Crate.exe`
 
 `build.sh` regenerates `app/icon.png` if missing, then runs `pyinstaller build/crate.spec`. The spec uses `collect_all` for `yt_dlp`, `spotdl`, `shazamio`, `ytmusicapi`, `spotipy`, `mutagen`, `pydub`, etc., so all extractor modules and metadata files travel with the bundle.
+
+If `ffmpeg` and `ffprobe` are available on `PATH` during packaging, they are bundled into the app and made available at runtime through `build/runtime_hook.py`.
 
 > **Linux note**: pywebview needs `python3-gi` and `gir1.2-webkit2-4.1` from the system package manager:
 > `sudo apt-get install python3-gi gir1.2-webkit2-4.1`

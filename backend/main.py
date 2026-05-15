@@ -33,7 +33,7 @@ from .queue_mgr import QueueManager
 from .shazam_scan import ShazamScanManager
 
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 log = logging.getLogger("crate")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(message)s")

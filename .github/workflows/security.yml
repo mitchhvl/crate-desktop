@@ -1,0 +1,42 @@
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install audit tools
+        run: python -m pip install --upgrade pip pip-audit bandit detect-secrets
+
+      - name: Compile Python
+        run: python -m compileall -q backend app
+
+      - name: Static security scan
+        run: bandit -r backend app build -x '*/.venv/*' -ll
+
+      - name: Secret scan
+        run: detect-secrets scan --all-files --exclude-files '(^|/)(\\.git|\\.venv|dist|build/build|node_modules)/'
+
+      - name: Dependency vulnerability scan
+        run: |
+          python -m venv /tmp/crate-audit-venv
+          /tmp/crate-audit-venv/bin/python -m pip install --upgrade pip
+          /tmp/crate-audit-venv/bin/pip install -r backend/requirements.txt
+          /tmp/crate-audit-venv/bin/pip install --no-deps "spotdl>=4.2.0"
+          SITE=$(/tmp/crate-audit-venv/bin/python -c "import site; print(site.getsitepackages()[0])")
+          pip-audit --path "$SITE" --progress-spinner off

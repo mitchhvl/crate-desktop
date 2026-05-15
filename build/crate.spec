@@ -1,9 +1,11 @@
 # PyInstaller spec for Crate. Run via build/build.sh (Mac/Linux) or build/build_windows.bat.
+import shutil
 import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
+VERSION = "0.1.1"
 
 datas = []
 binaries = []
@@ -26,6 +28,15 @@ for pkg in [
         hiddenimports += h
     except Exception as exc:
         print(f"[spec] skipping {pkg}: {exc}")
+
+# Bundle ffmpeg/ffprobe when available on the build machine. Downloads, format
+# conversion, cover embedding, and Shazam scanning all depend on these binaries.
+for exe_name in ["ffmpeg", "ffprobe"]:
+    exe_path = shutil.which(exe_name)
+    if exe_path:
+        binaries.append((exe_path, "."))
+    else:
+        print(f"[spec] warning: {exe_name} not found on PATH; release will require system {exe_name}")
 
 # Static assets the app loads at runtime.
 datas += [
@@ -62,7 +73,7 @@ a = Analysis(
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
-    runtime_hooks=[],
+    runtime_hooks=[str(ROOT / "build" / "runtime_hook.py")],
     excludes=[],
     noarchive=False,
 )
@@ -104,8 +115,8 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": "Crate",
             "CFBundleDisplayName": "Crate",
-            "CFBundleShortVersionString": "0.1.0",
-            "CFBundleVersion": "0.1.0",
+            "CFBundleShortVersionString": VERSION,
+            "CFBundleVersion": VERSION,
             "NSHighResolutionCapable": True,
             "LSUIElement": False,
         },
