@@ -47,8 +47,8 @@ Tagged versions are built by GitHub Actions and published as GitHub Release asse
 Create a release by pushing a version tag:
 
 ```bash
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.1.2
+git push origin v0.1.2
 ```
 
 The release workflow bundles `ffmpeg` and `ffprobe` when they are available on the build runner.
@@ -100,7 +100,7 @@ Expected output:
 ```
 INFO:     Started server process [12345]
 INFO:     Waiting for application startup.
-INFO [crate] Crate backend 0.1.0 ready (data dir: /Users/mitt/Library/Application Support/Crate)
+INFO [crate] Crate backend 0.1.2 ready (data dir: /Users/mitt/Library/Application Support/Crate)
 INFO:     Application startup complete.
 INFO:     Uvicorn running on http://127.0.0.1:8765
 ```
@@ -110,7 +110,7 @@ INFO:     Uvicorn running on http://127.0.0.1:8765
 In another terminal:
 ```bash
 curl http://127.0.0.1:8765/api/health
-# → {"ok":true,"version":"0.1.0"}
+# → {"ok":true,"version":"0.1.2"}
 
 curl http://127.0.0.1:8765/api/settings
 # → {"download_dir":"/Users/mitt/Downloads/Crate","yt_concurrent":3,...}

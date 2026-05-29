@@ -63,7 +63,7 @@ hiddenimports += [
     "uvicorn.protocols.websockets.websockets_impl", "uvicorn.protocols.websockets.wsproto_impl",
     "uvicorn.lifespan", "uvicorn.lifespan.on", "uvicorn.lifespan.off",
     "backend", "backend.main", "backend.models", "backend.cookies",
-    "backend.downloaders", "backend.queue_mgr", "backend.shazam_scan",
+    "backend.downloaders", "backend.queue_mgr", "backend.secure_io", "backend.shazam_scan",
 ]
 
 a = Analysis(

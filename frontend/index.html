@@ -4,137 +4,462 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Crate</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Syne:wght@500;600;700;800&family=Manrope:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./static/styles.css">
 <script>
-tailwind.config = {
-  theme: {
-    extend: {
-      colors: {
-        ink:    { 950: '#0a0a0b', 900: '#101012', 800: '#16161a', 700: '#1d1d23', 600: '#26262d', 500: '#34343d' },
-        line:   '#2a2a31',
-        text:   { DEFAULT: '#e6e6ec', dim: '#9a9aa8', muted: '#6f6f7c' },
-        cue:    '#ff6b35',
-        loop:   '#3ddcbe',
-        hot:    '#ff4d6d',
-        warn:   '#ffc857',
-        yt:     '#ff0033',
-        ytm:    '#ff3344',
-        sp:     '#1ed760',
-        sc:     '#ff7700',
-        bc:     '#629aa9',
-      },
-      fontFamily: {
-        display: ['Syne', 'sans-serif'],
-        body:    ['Manrope', 'sans-serif'],
-        mono:    ['JetBrains Mono', 'ui-monospace', 'monospace'],
-      },
-    }
-  }
-};
+  (() => {
+    const saved = localStorage.getItem("crate-theme");
+    const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+    document.documentElement.dataset.theme = saved || (prefersLight ? "light" : "dark");
+  })();
 </script>
 <style>
-  html, body { background: #0a0a0b; color: #e6e6ec; font-family: 'Manrope', sans-serif; }
+  :root {
+    color-scheme: dark;
+    --bg: #080a0d;
+    --bg-soft: #0d1117;
+    --panel: rgba(17, 21, 28, 0.86);
+    --panel-solid: #11151c;
+    --panel-raised: #161b24;
+    --panel-hover: #1b222d;
+    --field: #0c1016;
+    --field-hover: #121822;
+    --line: rgba(143, 154, 168, 0.20);
+    --line-strong: rgba(190, 199, 211, 0.28);
+    --text: #f2f5f7;
+    --text-dim: #a9b3bd;
+    --text-muted: #717d89;
+    --accent: #2f8cff;
+    --accent-strong: #62a8ff;
+    --accent-ink: #03152d;
+    --cue: #ff9f0a;
+    --loop: #23d18b;
+    --hot: #ff5c75;
+    --warn: #ffcc5c;
+    --shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+    --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.22);
+    --radius: 8px;
+    --ease: cubic-bezier(.2, .8, .2, 1);
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f4f5f2;
+    --bg-soft: #eceee9;
+    --panel: rgba(255, 255, 252, 0.88);
+    --panel-solid: #fffffc;
+    --panel-raised: #f7f8f5;
+    --panel-hover: #eef2f5;
+    --field: #f8f9f6;
+    --field-hover: #ffffff;
+    --line: rgba(22, 30, 41, 0.13);
+    --line-strong: rgba(22, 30, 41, 0.22);
+    --text: #11151b;
+    --text-dim: #4d5966;
+    --text-muted: #7b858f;
+    --accent: #006bd6;
+    --accent-strong: #0058b8;
+    --accent-ink: #ffffff;
+    --cue: #c87900;
+    --loop: #057a55;
+    --hot: #c9304f;
+    --warn: #9a6a00;
+    --shadow: 0 24px 70px rgba(34, 39, 46, 0.13);
+    --shadow-soft: 0 10px 30px rgba(34, 39, 46, 0.09);
+  }
+
+  [x-cloak] { display: none !important; }
+  html { background: var(--bg); }
+  html, body {
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    letter-spacing: 0;
+  }
   body {
+    min-height: 100vh;
+    overflow-x: hidden;
     background-image:
-      linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px),
-      radial-gradient(1200px circle at 80% -10%, rgba(255,107,53,0.08), transparent 60%),
-      radial-gradient(1000px circle at -10% 110%, rgba(61,220,190,0.05), transparent 60%);
-    background-size: 24px 24px, 24px 24px, auto, auto;
+      linear-gradient(180deg, color-mix(in srgb, var(--bg-soft) 82%, transparent), var(--bg) 36%),
+      linear-gradient(rgba(130, 145, 160, 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(130, 145, 160, 0.045) 1px, transparent 1px);
+    background-size: auto, 28px 28px, 28px 28px;
   }
   body::before {
-    content:""; position: fixed; inset: 0; pointer-events:none; z-index:0;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.035'/></svg>");
-    mix-blend-mode: overlay;
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, transparent 0, color-mix(in srgb, var(--accent) 12%, transparent) 48%, transparent 100%),
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.03'/></svg>");
+    opacity: .66;
+    mix-blend-mode: soft-light;
   }
-  .glass { background: rgba(22,22,26,0.85); backdrop-filter: blur(8px); border: 1px solid #2a2a31; }
-  .h-display { font-family: 'Syne', sans-serif; font-weight: 700; letter-spacing: -0.02em; }
-  .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+  .text-text, .hover\:text-text:hover { color: var(--text) !important; }
+  .text-text-dim { color: var(--text-dim) !important; }
+  .text-text-muted { color: var(--text-muted) !important; }
+  .text-cue { color: var(--cue) !important; }
+  .text-loop { color: var(--loop) !important; }
+  .text-hot { color: var(--hot) !important; }
+  .text-warn { color: var(--warn) !important; }
+  .border-line, .border-line\/40, .border-line\/60 { border-color: var(--line) !important; }
+  .bg-ink-950, .bg-ink-900 { background-color: var(--field) !important; }
+  .bg-ink-800, .bg-ink-800\/60 { background-color: var(--panel-solid) !important; }
+  .bg-ink-700, .hover\:bg-ink-700\/30:hover, .hover\:bg-ink-700\/40:hover { background-color: var(--panel-hover) !important; }
+  .bg-black\/60 { background-color: rgba(0, 0, 0, .48) !important; }
+
+  .app-shell {
+    animation: appEnter .55s var(--ease) both;
+  }
+  @keyframes appEnter {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    padding: 14px 0 18px;
+    backdrop-filter: blur(22px) saturate(1.2);
+  }
+  .brand-lockup { display: flex; align-items: center; gap: 12px; min-width: 210px; }
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    background:
+      linear-gradient(145deg, rgba(255,255,255,.22), transparent 45%),
+      linear-gradient(145deg, #1b6dff, #151a21 64%);
+    border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 12px 28px rgba(0,0,0,.25);
+  }
+  :root[data-theme="light"] .brand-mark { box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 14px 30px rgba(0, 76, 160, .20); }
+  .brand-mark span {
+    width: 18px;
+    height: 18px;
+    border: 2px solid currentColor;
+    border-right-color: rgba(255,255,255,.38);
+    border-radius: 999px;
+    position: relative;
+  }
+  .brand-mark span::after {
+    content: "";
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 99px;
+    background: currentColor;
+    inset: 5px;
+  }
+  .brand-name {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+    font-size: 22px;
+    line-height: 1;
+    font-weight: 760;
+    letter-spacing: 0;
+    color: var(--text);
+  }
+  .brand-meta { margin-top: 4px; color: var(--text-muted); font-size: 11px; }
+  .h-display {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+    font-weight: 740;
+    letter-spacing: 0;
+    color: var(--text) !important;
+  }
+  .h-display.text-transparent { color: var(--text) !important; }
+  .mono {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    letter-spacing: 0;
+  }
+
   .btn {
-    display:inline-flex; align-items:center; gap:.5rem; padding:.55rem .9rem; border-radius:.6rem;
-    background:#1d1d23; border:1px solid #2a2a31; color:#e6e6ec; font-weight:500; transition: all .15s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .48rem;
+    min-height: 34px;
+    padding: .5rem .82rem;
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--panel-raised) 90%, transparent);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font-weight: 610;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+    transition: transform .18s var(--ease), background-color .18s var(--ease), border-color .18s var(--ease), box-shadow .18s var(--ease), opacity .18s var(--ease);
   }
-  .btn:hover { background:#26262d; border-color:#3a3a44; }
-  .btn[disabled] { opacity: .4; cursor: not-allowed; }
-  .btn-primary { background: linear-gradient(135deg, #ff6b35 0%, #ff4d6d 100%); border: none; color: #100; font-weight: 700; }
-  .btn-primary:hover { filter: brightness(1.1); }
-  .btn-ghost { background: transparent; border: 1px solid #2a2a31; color:#9a9aa8; }
-  .btn-danger { background: rgba(255,77,109,.08); border: 1px solid rgba(255,77,109,.4); color:#ff4d6d; }
+  .btn:hover {
+    transform: translateY(-1px);
+    background: var(--panel-hover);
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  .btn:active { transform: translateY(0); box-shadow: inset 0 1px 4px rgba(0,0,0,.18); }
+  .btn:focus-visible, .input:focus-visible, select:focus-visible, textarea:focus-visible, .theme-toggle:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    outline-offset: 2px;
+  }
+  .btn[disabled] { opacity: .38; cursor: not-allowed; transform: none; box-shadow: none; }
+  .btn-primary {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent-strong) 78%, #fff 6%), var(--accent));
+    border-color: color-mix(in srgb, var(--accent) 75%, #000 8%);
+    color: #fff;
+    font-weight: 720;
+    box-shadow: 0 12px 30px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  .btn-primary:hover { background: linear-gradient(180deg, var(--accent-strong), var(--accent)); }
+  .btn-ghost { background: transparent; border-color: var(--line); color: var(--text-dim); box-shadow: none; }
+  .btn-danger { background: color-mix(in srgb, var(--hot) 11%, transparent); border-color: color-mix(in srgb, var(--hot) 38%, var(--line)); color: var(--hot); }
   .input, select, textarea {
-    width:100%; background:#101012; border:1px solid #2a2a31; color:#e6e6ec;
-    padding:.55rem .75rem; border-radius:.55rem; outline:none; transition: border-color .15s;
+    width: 100%;
+    background: var(--field);
+    border: 1px solid var(--line);
+    color: var(--text);
+    padding: .6rem .74rem;
+    border-radius: var(--radius);
+    outline: none;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.03);
+    transition: border-color .16s var(--ease), background-color .16s var(--ease), box-shadow .16s var(--ease);
   }
-  .input:focus, select:focus, textarea:focus { border-color:#ff6b35; }
-  .label { font-size:.75rem; text-transform:uppercase; letter-spacing:.08em; color:#6f6f7c; font-weight:600; }
-  .pill { display:inline-flex; align-items:center; gap:.35rem; font-size:.7rem; padding:.18rem .55rem; border-radius:999px; font-weight:600; }
-  .tab-active { color: #ff6b35; border-bottom-color: #ff6b35; }
-  .tab { color: #9a9aa8; border-bottom: 2px solid transparent; padding: .5rem .85rem; cursor: pointer; font-weight: 600; font-size: .85rem; }
-  .tab:hover { color:#e6e6ec; }
-  /* Equalizer */
+  .input:hover, select:hover, textarea:hover { background: var(--field-hover); }
+  .input:focus, select:focus, textarea:focus {
+    border-color: color-mix(in srgb, var(--accent) 72%, var(--line));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  ::placeholder { color: color-mix(in srgb, var(--text-muted) 70%, transparent); }
+  .label {
+    font-size: .68rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--text-muted);
+    font-weight: 720;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .34rem;
+    min-height: 22px;
+    font-size: .68rem;
+    padding: .14rem .5rem;
+    border-radius: 999px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .tab {
+    position: relative;
+    color: var(--text-muted);
+    border-bottom: 0;
+    padding: .72rem .92rem;
+    cursor: pointer;
+    font-weight: 680;
+    font-size: .84rem;
+    transition: color .18s var(--ease), background .18s var(--ease);
+  }
+  .tab::after {
+    content: "";
+    position: absolute;
+    left: .9rem;
+    right: .9rem;
+    bottom: 0;
+    height: 2px;
+    border-radius: 99px;
+    background: var(--accent);
+    transform: scaleX(0);
+    opacity: 0;
+    transition: transform .22s var(--ease), opacity .22s var(--ease);
+  }
+  .tab:hover { color: var(--text); background: color-mix(in srgb, var(--panel-hover) 42%, transparent); }
+  .tab-active { color: var(--text) !important; }
+  .tab-active::after { transform: scaleX(1); opacity: 1; }
+
   .eq { display:flex; align-items:flex-end; gap:3px; height:24px; }
-  .eq span { display:block; width:3px; background:#ff6b35; border-radius:1px; height:30%; transform-origin:bottom; }
+  .eq span { display:block; width:3px; background:var(--accent); border-radius:1px; height:30%; transform-origin:bottom; opacity:.86; }
   .eq.active span { animation: eqbar 1s ease-in-out infinite; }
   .eq.active span:nth-child(1){ animation-delay: -.1s; }
-  .eq.active span:nth-child(2){ animation-delay: -.4s; background:#ff4d6d; }
-  .eq.active span:nth-child(3){ animation-delay: -.7s; background:#3ddcbe; }
-  .eq.active span:nth-child(4){ animation-delay: -.2s; background:#ff6b35; }
-  .eq.active span:nth-child(5){ animation-delay: -.5s; background:#ffc857; }
+  .eq.active span:nth-child(2){ animation-delay: -.4s; background:var(--loop); }
+  .eq.active span:nth-child(3){ animation-delay: -.7s; background:var(--cue); }
+  .eq.active span:nth-child(4){ animation-delay: -.2s; background:var(--accent); }
+  .eq.active span:nth-child(5){ animation-delay: -.5s; background:var(--hot); }
   @keyframes eqbar { 0%,100%{ transform: scaleY(.3); } 50% { transform: scaleY(1); } }
-  /* Progress shimmer */
-  .progress { position:relative; height:6px; background:#1d1d23; border-radius:999px; overflow:hidden; }
-  .progress > div { height:100%; background: linear-gradient(90deg, #ff6b35, #ffc857, #3ddcbe); border-radius:999px; transition: width .3s ease; position: relative; }
+
+  .progress {
+    position: relative;
+    height: 6px;
+    background: color-mix(in srgb, var(--text-muted) 17%, transparent);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress > div {
+    height:100%;
+    background: linear-gradient(90deg, var(--accent), var(--loop));
+    border-radius:999px;
+    transition: width .32s var(--ease);
+    position: relative;
+  }
   .progress.active > div::after {
     content:""; position:absolute; inset:0;
     background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,.25) 50%, transparent 100%);
     animation: shimmer 1.4s linear infinite;
   }
   @keyframes shimmer { 0%{ transform: translateX(-100%);} 100%{ transform: translateX(100%);} }
-  .progress.done > div { background: #3ddcbe; }
-  .progress.failed > div { background: #ff4d6d; }
-  /* Slide-in */
-  .slide-in { animation: slideIn .35s ease both; }
-  @keyframes slideIn { from { opacity:0; transform: translateY(-6px); } to { opacity:1; transform: translateY(0);} }
-  /* Scrollbars */
+  .progress.done > div { background: var(--loop); }
+  .progress.failed > div { background: var(--hot); }
+
+  .slide-in { animation: slideIn .34s var(--ease) both; }
+  @keyframes slideIn { from { opacity:0; transform: translateY(-7px); } to { opacity:1; transform: translateY(0);} }
+
   ::-webkit-scrollbar { width:10px; height:10px; }
-  ::-webkit-scrollbar-track { background:#101012; }
-  ::-webkit-scrollbar-thumb { background:#2a2a31; border-radius:6px; }
-  ::-webkit-scrollbar-thumb:hover { background:#3a3a44; }
-  /* Toggle */
-  .toggle { width:38px; height:22px; background:#1d1d23; border:1px solid #2a2a31; border-radius:999px; position:relative; cursor:pointer; transition: background .15s; }
-  .toggle::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; background:#9a9aa8; border-radius:999px; transition: all .15s; }
-  .toggle.on { background: rgba(255,107,53,.15); border-color: #ff6b35; }
-  .toggle.on::after { left: 18px; background:#ff6b35; }
-  /* Section card */
-  .card { background: rgba(22,22,26,.7); border:1px solid #2a2a31; border-radius: 14px; }
-  /* Platform colors */
-  .pl-youtube       { background: rgba(255,0,51,.12); color:#ff5566; border:1px solid rgba(255,0,51,.3); }
-  .pl-youtube_music { background: rgba(255,51,68,.12); color:#ff6677; border:1px solid rgba(255,51,68,.3); }
-  .pl-spotify       { background: rgba(30,215,96,.12); color:#3df090; border:1px solid rgba(30,215,96,.3); }
-  .pl-soundcloud    { background: rgba(255,119,0,.12); color:#ff9933; border:1px solid rgba(255,119,0,.3); }
-  .pl-bandcamp      { background: rgba(98,154,169,.18); color:#9bc4d2; border:1px solid rgba(98,154,169,.4); }
-  .pl-unknown       { background: rgba(255,255,255,.04); color:#6f6f7c; border:1px solid #2a2a31; }
-  .live-dot { width:8px; height:8px; border-radius:999px; box-shadow:0 0 0 3px rgba(61,220,190,.18); }
-  .live-dot.on  { background:#3ddcbe; }
-  .live-dot.off { background:#ff4d6d; box-shadow:0 0 0 3px rgba(255,77,109,.18); }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-muted) 34%, transparent); border:3px solid transparent; background-clip: padding-box; border-radius:10px; }
+  ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text-muted) 48%, transparent); border:3px solid transparent; background-clip: padding-box; }
+
+  .toggle {
+    width: 40px;
+    height: 23px;
+    background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+    border:1px solid var(--line);
+    border-radius:999px;
+    position:relative;
+    cursor:pointer;
+    transition: background .18s var(--ease), border-color .18s var(--ease);
+  }
+  .toggle::after {
+    content:"";
+    position:absolute;
+    top:2px;
+    left:2px;
+    width:17px;
+    height:17px;
+    background: var(--panel-solid);
+    border:1px solid var(--line-strong);
+    border-radius:999px;
+    transition: left .18s var(--ease), background .18s var(--ease);
+    box-shadow: 0 2px 6px rgba(0,0,0,.18);
+  }
+  .toggle.on { background: color-mix(in srgb, var(--accent) 28%, transparent); border-color: color-mix(in srgb, var(--accent) 58%, var(--line)); }
+  .toggle.on::after { left: 19px; background: var(--accent); border-color: transparent; }
+
+  .theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text-dim);
+    padding: 4px 10px 4px 4px;
+    font-size: 11px;
+    font-weight: 700;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+    transition: transform .18s var(--ease), border-color .18s var(--ease), background .18s var(--ease);
+  }
+  .theme-toggle:hover { transform: translateY(-1px); border-color: var(--line-strong); background: var(--panel-solid); }
+  .theme-toggle-track {
+    width: 42px;
+    height: 24px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+    position: relative;
+    display: block;
+  }
+  .theme-toggle-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    background: var(--panel-solid);
+    box-shadow: 0 2px 8px rgba(0,0,0,.22);
+    transition: transform .25s var(--ease), background .25s var(--ease);
+  }
+  :root[data-theme="light"] .theme-toggle-thumb { transform: translateX(18px); background: #fff; }
+  .theme-toggle-thumb::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border-radius: inherit;
+    background: var(--accent);
+  }
+
+  .card {
+    background: var(--panel);
+    border:1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-soft);
+    backdrop-filter: blur(24px) saturate(1.08);
+    transition: transform .22s var(--ease), border-color .22s var(--ease), box-shadow .22s var(--ease), background .22s var(--ease);
+  }
+  .card:hover { border-color: var(--line-strong); }
+  section .card, article.card { animation: surfaceIn .45s var(--ease) both; }
+  @keyframes surfaceIn { from { opacity: .001; transform: translateY(8px) scale(.995); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  article.card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+
+  .folder-control {
+    background: var(--panel);
+    border-color: var(--line) !important;
+    border-radius: 999px !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+  }
+
+  .pl-youtube       { background: color-mix(in srgb, #ff0033 14%, transparent); color:#ff5b73; border:1px solid color-mix(in srgb, #ff0033 30%, transparent); }
+  .pl-youtube_music { background: color-mix(in srgb, #ff3344 14%, transparent); color:#ff6472; border:1px solid color-mix(in srgb, #ff3344 30%, transparent); }
+  .pl-spotify       { background: color-mix(in srgb, #1ed760 14%, transparent); color: color-mix(in srgb, #1ed760 86%, var(--text)); border:1px solid color-mix(in srgb, #1ed760 32%, transparent); }
+  .pl-soundcloud    { background: color-mix(in srgb, #ff7700 14%, transparent); color:#ff9b36; border:1px solid color-mix(in srgb, #ff7700 30%, transparent); }
+  .pl-bandcamp      { background: color-mix(in srgb, #629aa9 18%, transparent); color: color-mix(in srgb, #629aa9 82%, var(--text)); border:1px solid color-mix(in srgb, #629aa9 36%, transparent); }
+  .pl-unknown       { background: color-mix(in srgb, var(--text-muted) 10%, transparent); color:var(--text-muted); border:1px solid var(--line); }
+
+  .live-dot { width:8px; height:8px; border-radius:999px; box-shadow:0 0 0 3px color-mix(in srgb, var(--loop) 17%, transparent); }
+  .live-dot.on  { background:var(--loop); }
+  .live-dot.off { background:var(--hot); box-shadow:0 0 0 3px color-mix(in srgb, var(--hot) 17%, transparent); }
+
+  @media (max-width: 900px) {
+    main.app-shell { padding-left: 16px !important; padding-right: 16px !important; }
+    .topbar { position: relative; padding-top: 10px; }
+    .brand-lockup { min-width: 0; }
+    .folder-control { width: 100%; border-radius: var(--radius) !important; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .001ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: .001ms !important;
+    }
+  }
 </style>
-<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+<script defer src="./static/vendor/alpinejs.min.js"></script>
 </head>
 <body class="min-h-screen text-text">
-<main x-data="crate()" x-init="init()" x-cloak class="relative z-10 max-w-[1600px] mx-auto px-6 py-6">
+<main x-data="crate()" x-init="init()" x-cloak class="app-shell relative z-10 max-w-[1600px] mx-auto px-6 py-6">
 
   <!-- HEADER -->
-  <header class="flex items-center justify-between mb-6 gap-4 flex-wrap">
-    <div class="flex items-center gap-4">
-      <div class="h-display text-3xl bg-gradient-to-br from-cue to-hot bg-clip-text text-transparent">CRATE</div>
-      <div class="text-text-dim text-xs mono">v<span x-text="version || '0.1.0'"></span></div>
+  <header class="topbar flex items-center justify-between mb-6 gap-4 flex-wrap">
+    <div class="brand-lockup">
+      <div class="brand-mark" aria-hidden="true"><span></span></div>
+      <div>
+        <div class="brand-name">Crate</div>
+        <div class="brand-meta mono">v<span x-text="version || '0.1.2'"></span></div>
+      </div>
       <div class="eq" :class="{ active: hasActiveJobs() }"><span></span><span></span><span></span><span></span><span></span></div>
     </div>
     <div class="flex items-center gap-3 flex-wrap">
+      <button type="button"
+              class="theme-toggle"
+              @click="toggleTheme()"
+              :title="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
+              :aria-label="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'">
+        <span class="theme-toggle-track" aria-hidden="true"><span class="theme-toggle-thumb"></span></span>
+        <span class="mono" x-text="theme === 'dark' ? 'Dark' : 'Light'"></span>
+      </button>
       <!-- Quick folder picker (always visible in navbar) -->
-      <div class="flex items-center gap-2 border border-line rounded-lg pl-3 pr-1 py-1 bg-ink-800/60">
+      <div class="folder-control flex items-center gap-2 border border-line rounded-lg pl-3 pr-1 py-1 bg-ink-800/60">
         <span class="text-[10px] mono uppercase tracking-wider text-text-muted">Folder</span>
         <!-- Inline edit mode -->
         <template x-if="navFolderEditing">
@@ -155,10 +480,10 @@ tailwind.config = {
         <span x-show="navFolderSaved" class="text-[11px] text-loop slide-in">✓</span>
         <button class="btn !py-1 !px-2 text-[11px]" @click="quickPickFolder()"
                 title="Pick a new download folder">
-          📁 Change
+          Change
         </button>
         <button class="btn btn-ghost !py-1 !px-2 text-[11px]" @click="openDownloadFolder()" :disabled="!settings.download_dir" title="Open folder in OS file manager">
-          ↗ Open
+          <span aria-hidden="true">↗</span> Open
         </button>
       </div>
 
@@ -181,7 +506,7 @@ tailwind.config = {
   <div x-show="showAccountModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" x-transition.opacity>
     <div class="card max-w-lg w-full mx-4 p-6 space-y-4 slide-in">
       <div class="flex items-start gap-3">
-        <div class="text-3xl">🎚️</div>
+        <div class="brand-mark flex-shrink-0" aria-hidden="true"><span></span></div>
         <div class="flex-1">
           <div class="h-display text-xl mb-1">Add an account for better quality</div>
           <p class="text-sm text-text-dim leading-relaxed">
@@ -423,9 +748,26 @@ tailwind.config = {
             <div class="text-xs text-text-dim leading-relaxed">
               Use your own Spotify API credentials so spotdl doesn't share rate limits with everyone else.
               <ol class="list-decimal list-inside mt-2 space-y-1">
-                <li>Visit <span class="mono text-cue">developer.spotify.com</span> and log in.</li>
+                <li>
+                  Visit
+                  <a class="mono text-cue underline decoration-cue/50 underline-offset-2 hover:text-sp"
+                     :href="spotifyDashboardUrl"
+                     target="_blank"
+                     rel="noopener"
+                     @click.prevent="openExternal(spotifyDashboardUrl)">https://developer.spotify.com/dashboard/</a>
+                  and log in.
+                </li>
                 <li>Click <em>Create app</em> — pick any name and description.</li>
-                <li>Set the redirect URI to <span class="mono text-cue">http://localhost:8080</span> (any local URL works).</li>
+                <li>
+                  Set the redirect URI to
+                  <button type="button"
+                          class="mono text-cue underline decoration-cue/50 underline-offset-2 hover:text-sp bg-transparent border-0 p-0 inline"
+                          @click="copyText(spotifyRedirectUri, 'spotifyRedirect')"
+                          :title="copyState.spotifyRedirect ? 'Copied' : 'Click to copy'">
+                    <span x-text="spotifyRedirectUri"></span>
+                  </button>
+                  <span x-show="copyState.spotifyRedirect" class="text-loop text-[11px] ml-1 slide-in">copied</span>.
+                </li>
                 <li>Copy <em>Client ID</em> and <em>Client Secret</em> below and save.</li>
               </ol>
             </div>
@@ -598,7 +940,7 @@ tailwind.config = {
                   </span>
                   <div class="w-20 progress !h-1" :class="childProgressClass(c)"><div :style="`width:${c.progress||0}%`"></div></div>
                   <span class="mono text-text-muted w-12 text-right flex-shrink-0" x-text="childStatusLabel(c)"></span>
-                  <button x-show="c.file" class="btn-ghost btn !p-1 !text-[10px] flex-shrink-0" @click="revealFile(c.file)" title="Reveal in folder">📁</button>
+                  <button x-show="c.file" class="btn-ghost btn !p-1 !text-[10px] flex-shrink-0" @click="revealFile(c.file)" title="Reveal in folder">↗</button>
                 </div>
               </template>
             </div>
@@ -634,7 +976,7 @@ tailwind.config = {
             <div class="flex items-center gap-2 mt-3 pt-2 border-t border-line/40 flex-wrap">
               <button x-show="j.status==='completed' && j.files?.length" class="btn btn-ghost !py-1 !px-2 text-[11px]"
                       @click="revealFile(j.files[0])" title="Open the folder containing this download">
-                📁 Open folder
+                Open folder
               </button>
               <button x-show="j.status==='failed'" class="btn btn-primary !py-1 !px-3 text-[11px]"
                       @click="retryJob(j.id)">
@@ -658,10 +1000,14 @@ tailwind.config = {
 <script>
 function crate() {
   return {
-    version: '0.1.0',
+    version: '0.1.2',
     apiBase: '',
     wsUrl: null,
     ws: { connected: false, sock: null, retry: 0 },
+    theme: document.documentElement.dataset.theme || 'dark',
+    spotifyDashboardUrl: 'https://developer.spotify.com/dashboard/',
+    spotifyRedirectUri: 'http://127.0.0.1:8000/',
+    copyState: { spotifyRedirect: false },
 
     leftTab: 'download',
     accountsTab: 'cookies',
@@ -714,10 +1060,11 @@ function crate() {
     logAutoScroll: true,
 
     async init() {
+      this.initTheme();
       this.apiBase = location.origin;
       try {
         const cfg = await this.api('/api/config');
-        this.version = cfg.version || '0.1.0';
+        this.version = cfg.version || '0.1.2';
         this.wsUrl = cfg.ws_url || `ws://${location.host}/ws`;
       } catch(e) {
         this.wsUrl = `ws://${location.host}/ws`;
@@ -734,6 +1081,21 @@ function crate() {
       this.maybeShowAccountModal();
       // Pre-populate logs if logs tab will be shown
       if (this.settings.show_logs) this.refreshLogs();
+    },
+
+    initTheme() {
+      const saved = localStorage.getItem('crate-theme');
+      if (saved === 'dark' || saved === 'light') {
+        this.theme = saved;
+      } else {
+        this.theme = document.documentElement.dataset.theme || 'dark';
+      }
+      document.documentElement.dataset.theme = this.theme;
+    },
+    toggleTheme() {
+      this.theme = this.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = this.theme;
+      localStorage.setItem('crate-theme', this.theme);
     },
 
     maybeShowAccountModal() {
@@ -1112,12 +1474,56 @@ function crate() {
     },
 
     // ---- External link / reveal in folder ----
+    isSafeExternalUrl(url) {
+      if (typeof url !== 'string') return false;
+      if (/[\u0000-\u001f\u007f\s]/.test(url)) return false;
+      try {
+        if (url.startsWith('spotify:')) return true;
+        const u = new URL(url);
+        return (u.protocol === 'http:' || u.protocol === 'https:') && !!u.hostname;
+      } catch (_) {
+        return false;
+      }
+    },
     openExternal(url) {
       if (!url) return;
+      if (!this.isSafeExternalUrl(url)) {
+        console.warn('refused to open suspicious URL', url);
+        return;
+      }
       if (window.pywebview && window.pywebview.api && window.pywebview.api.open_url) {
         window.pywebview.api.open_url(url);
       } else {
         window.open(url, '_blank', 'noopener');
+      }
+    },
+    async copyText(text, key='default') {
+      const fallbackCopy = () => {
+        const el = document.createElement('textarea');
+        el.value = text;
+        el.setAttribute('readonly', '');
+        el.style.position = 'fixed';
+        el.style.left = '-9999px';
+        document.body.appendChild(el);
+        el.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(el);
+        return ok;
+      };
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch (_) {
+            fallbackCopy();
+          }
+        } else {
+          fallbackCopy();
+        }
+        this.copyState[key] = true;
+        setTimeout(() => { this.copyState[key] = false; }, 1500);
+      } catch (e) {
+        console.warn('copy failed', e);
       }
     },
     revealFile(path) {
@@ -1178,12 +1584,14 @@ function crate() {
     },
     childProgressClass(c) {
       if (c.status === 'completed') return 'done';
+      if (c.status === 'skipped') return 'done';
       if (c.status === 'failed') return 'failed';
       if (['downloading','converting','fetching metadata'].includes(c.status)) return 'active';
       return '';
     },
     childStatusLabel(c) {
       if (c.status === 'completed') return '✓ done';
+      if (c.status === 'skipped') return 'exists';
       if (c.status === 'failed') return '✕';
       if (c.status === 'downloading') return (c.progress||0).toFixed(0) + '%';
       if (c.status === 'converting') return 'enc…';

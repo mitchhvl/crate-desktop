@@ -30,10 +30,11 @@ from .models import (
     Settings,
 )
 from .queue_mgr import QueueManager
+from .secure_io import ensure_private_dir, write_private_text
 from .shazam_scan import ShazamScanManager
 
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 log = logging.getLogger("crate")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s [%(name)s] %(message)s")
@@ -82,7 +83,7 @@ logging.getLogger().addHandler(LOG_RING)
 
 
 APP_DATA = Path(user_data_dir("Crate", "Crate"))
-APP_DATA.mkdir(parents=True, exist_ok=True)
+ensure_private_dir(APP_DATA)
 SETTINGS_PATH = APP_DATA / "settings.json"
 DEFAULT_DOWNLOAD_DIR = Path(user_downloads_dir()) / "Crate"
 
@@ -98,12 +99,7 @@ def load_settings() -> Settings:
 
 
 def save_settings(s: Settings) -> None:
-    SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS_PATH.write_text(s.model_dump_json(indent=2))
-    try:
-        SETTINGS_PATH.chmod(0o600)
-    except OSError:
-        pass
+    write_private_text(SETTINGS_PATH, s.model_dump_json(indent=2))
 
 
 class ConnectionManager:
@@ -191,6 +187,30 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Crate", version=VERSION, lifespan=lifespan)
 
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' https: data: blob:; "
+        "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; "
+        "font-src 'self' data:; "
+        "object-src 'none'; "
+        "base-uri 'none'; "
+        "frame-ancestors 'none'; "
+        "form-action 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+
+def _with_security_headers(response):
+    for header, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(header, value)
+    return response
+
 
 def _is_loopback_host(value: Optional[str]) -> bool:
     if not value:
@@ -216,10 +236,10 @@ def _is_loopback_origin(value: Optional[str]) -> bool:
 @app.middleware("http")
 async def local_origin_mw(request: Request, call_next: Callable):
     if not _is_loopback_host(request.headers.get("host")):
-        return JSONResponse({"detail": "invalid host"}, status_code=403)
+        return _with_security_headers(JSONResponse({"detail": "invalid host"}, status_code=403))
     origin = request.headers.get("origin")
     if not _is_loopback_origin(origin):
-        return JSONResponse({"detail": "invalid origin"}, status_code=403)
+        return _with_security_headers(JSONResponse({"detail": "invalid origin"}, status_code=403))
     if request.method == "OPTIONS":
         response = JSONResponse({"ok": True})
         response.headers["Access-Control-Allow-Methods"] = "GET,POST,PUT,DELETE,OPTIONS"
@@ -229,7 +249,7 @@ async def local_origin_mw(request: Request, call_next: Callable):
     if origin:
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Vary"] = "Origin"
-    return response
+    return _with_security_headers(response)
 
 
 @app.middleware("http")
@@ -241,16 +261,18 @@ async def basic_auth_mw(request: Request, call_next: Callable):
     if user and password:
         header = request.headers.get("Authorization", "")
         if not header.startswith("Basic "):
-            return JSONResponse({"detail": "auth required"}, status_code=401, headers={"WWW-Authenticate": "Basic"})
+            return _with_security_headers(
+                JSONResponse({"detail": "auth required"}, status_code=401, headers={"WWW-Authenticate": "Basic"})
+            )
         import base64
         try:
             decoded = base64.b64decode(header.split(" ", 1)[1].strip()).decode("utf-8")
             sent_user, sent_pwd = decoded.split(":", 1)
         except Exception:
-            return JSONResponse({"detail": "auth invalid"}, status_code=401)
+            return _with_security_headers(JSONResponse({"detail": "auth invalid"}, status_code=401))
         if not (secrets.compare_digest(sent_user, user) and secrets.compare_digest(sent_pwd, password)):
-            return JSONResponse({"detail": "auth failed"}, status_code=401)
-    return await call_next(request)
+            return _with_security_headers(JSONResponse({"detail": "auth failed"}, status_code=401))
+    return _with_security_headers(await call_next(request))
 
 
 @app.get("/api/health")

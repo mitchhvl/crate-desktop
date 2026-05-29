@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
 import uvicorn
@@ -120,8 +121,16 @@ class Api:
         if not isinstance(url, str) or not url.strip():
             return False
         url = url.strip()
-        # Only allow http(s) and spotify: URIs
-        if not (url.startswith("http://") or url.startswith("https://") or url.startswith("spotify:")):
+        if any(ord(ch) < 32 or ord(ch) == 127 or ch.isspace() for ch in url):
+            log.warning("refused to open suspicious URL: %s", url)
+            return False
+        parsed = urlparse(url)
+        # Only allow http(s) and spotify: URIs.
+        if parsed.scheme in {"http", "https"}:
+            if not parsed.netloc:
+                log.warning("refused to open suspicious URL: %s", url)
+                return False
+        elif not url.startswith("spotify:"):
             log.warning("refused to open suspicious URL: %s", url)
             return False
         try:

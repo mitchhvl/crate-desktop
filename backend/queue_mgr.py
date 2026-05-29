@@ -168,6 +168,27 @@ class QueueManager:
                     )
                     await self._emit("job_update", job)
                 return
+            elif phase == "child_skipped":
+                idx = kwargs.get("playlist_index")
+                progress = kwargs.get("progress")
+                if progress is not None:
+                    job.progress = float(progress)
+                for k in ("playlist_title", "playlist_index", "playlist_total", "current_track_title"):
+                    v = kwargs.get(k)
+                    if v is not None:
+                        setattr(job, k, v)
+                if idx is not None:
+                    self._upsert_child(
+                        job,
+                        int(idx),
+                        title=kwargs.get("title"),
+                        artist=kwargs.get("artist"),
+                        status=JobStatus.SKIPPED,
+                        progress=100.0,
+                        file=kwargs.get("file"),
+                    )
+                    await self._emit("job_update", job)
+                return
             elif phase == "child_failed":
                 idx = kwargs.get("playlist_index")
                 if idx is not None:

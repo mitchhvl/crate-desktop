@@ -4,8 +4,28 @@ from datetime import datetime
 from enum import Enum
 from typing import List, Optional
 from uuid import uuid4
+from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+MAX_URL_LENGTH = 4096
+
+
+def _clean_external_url(value: str, *, allow_spotify_uri: bool) -> str:
+    url = value.strip()
+    if not url:
+        raise ValueError("url is empty")
+    if len(url) > MAX_URL_LENGTH:
+        raise ValueError("url is too long")
+    if any(ord(ch) < 32 or ord(ch) == 127 or ch.isspace() for ch in url):
+        raise ValueError("url contains unsafe characters")
+    if allow_spotify_uri and url.startswith("spotify:"):
+        return url
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("url must be http(s)" + (" or spotify:" if allow_spotify_uri else ""))
+    return url
 
 
 class Platform(str, Enum):
@@ -23,6 +43,7 @@ class JobStatus(str, Enum):
     DOWNLOADING = "downloading"
     CONVERTING = "converting"
     COMPLETED = "completed"
+    SKIPPED = "skipped"
     FAILED = "failed"
     CANCELLED = "cancelled"
 
@@ -36,10 +57,15 @@ class AudioFormat(str, Enum):
 
 
 class DownloadRequest(BaseModel):
-    url: str
+    url: str = Field(max_length=MAX_URL_LENGTH)
     fmt: AudioFormat = AudioFormat.MP3
-    bitrate: int = 320
-    subfolder: Optional[str] = None
+    bitrate: int = Field(default=320, ge=32, le=1411)
+    subfolder: Optional[str] = Field(default=None, max_length=200)
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: str) -> str:
+        return _clean_external_url(value, allow_spotify_uri=True)
 
 
 class PlaylistChild(BaseModel):
@@ -104,23 +130,29 @@ class CookieEntry(BaseModel):
 
 
 class CookieAddRequest(BaseModel):
-    label: str = ""
-    content: str
+    label: str = Field(default="", max_length=120)
+    content: str = Field(max_length=5_000_000)
 
 
 class Settings(BaseModel):
-    download_dir: str
-    yt_concurrent: int = 3
-    spotify_concurrent: int = 2
-    soundcloud_concurrent: int = 2
-    sleep_min: float = 0.0
-    sleep_max: float = 2.0
-    fragment_downloads: int = 4
+    download_dir: str = Field(min_length=1, max_length=4096)
+    yt_concurrent: int = Field(default=3, ge=1, le=8)
+    spotify_concurrent: int = Field(default=2, ge=1, le=8)
+    soundcloud_concurrent: int = Field(default=2, ge=1, le=8)
+    sleep_min: float = Field(default=0.0, ge=0.0, le=60.0)
+    sleep_max: float = Field(default=2.0, ge=0.0, le=60.0)
+    fragment_downloads: int = Field(default=4, ge=1, le=16)
     embed_cover: bool = True
-    spotify_client_id: str = ""
-    spotify_client_secret: str = ""
+    spotify_client_id: str = Field(default="", max_length=128)
+    spotify_client_secret: str = Field(default="", max_length=128)
     show_logs: bool = False
     account_prompt_dismissed: bool = False
+
+    @model_validator(mode="after")
+    def validate_sleep_window(self) -> "Settings":
+        if self.sleep_max < self.sleep_min:
+            raise ValueError("sleep_max must be greater than or equal to sleep_min")
+        return self
 
 
 class TrackEntry(BaseModel):
@@ -155,8 +187,13 @@ class ScanStatus(str, Enum):
 
 
 class ScanRequest(BaseModel):
-    url: str
-    chunk_seconds: int = 60
+    url: str = Field(max_length=MAX_URL_LENGTH)
+    chunk_seconds: int = Field(default=60, ge=15, le=180)
+
+    @field_validator("url")
+    @classmethod
+    def validate_url(cls, value: str) -> str:
+        return _clean_external_url(value, allow_spotify_uri=False)
 
 
 class ScanJob(BaseModel):
@@ -179,6 +216,6 @@ class ScanQueueRequest(BaseModel):
     scan_id: str
     track_indices: List[int]
     fmt: AudioFormat = AudioFormat.MP3
-    bitrate: int = 320
-    subfolder: Optional[str] = None
+    bitrate: int = Field(default=320, ge=32, le=1411)
+    subfolder: Optional[str] = Field(default=None, max_length=200)
     prefer: str = "spotify"

@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import threading
+import unicodedata
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -17,6 +18,7 @@ log = logging.getLogger("crate.dl")
 
 
 _ILLEGAL = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_AUDIO_EXTS = {".mp3", ".m4a", ".flac", ".opus", ".wav", ".ogg", ".aac"}
 SPOTDL_TRACK_TIMEOUT_SECONDS = 90
 YTDLP_SEARCH_FALLBACK_TIMEOUT_SECONDS = 120
 
@@ -29,6 +31,21 @@ def sanitize_component(name: str, max_len: int = 200) -> str:
     if len(cleaned) > max_len:
         cleaned = cleaned[:max_len].rstrip(". ").strip()
     return cleaned or "Unknown"
+
+
+def _normal_song_key(value: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", value or "")
+    asciiish = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", "", asciiish.lower())
+
+
+def _stem_variants(stem: str) -> List[str]:
+    variants = [stem]
+    without_track_number = re.sub(r"^\s*\d{1,4}\s*[-._)\]]\s*", "", stem)
+    without_track_number = re.sub(r"^\s*\d{1,4}\s+", "", without_track_number)
+    if without_track_number != stem:
+        variants.append(without_track_number)
+    return variants
 
 
 def detect_platform(url: str) -> Platform:
@@ -358,6 +375,144 @@ class SpotdlDownloader:
         except Exception as exc:
             log.warning("progress callback failed: %s", exc)
 
+    @staticmethod
+    def _song_key(song) -> str:
+        artist = getattr(song, "artist", "") or ""
+        title = getattr(song, "name", "") or getattr(song, "title", "") or ""
+        return _normal_song_key(f"{artist} - {title}")
+
+    @staticmethod
+    def _existing_audio_by_song_key(directory: Path) -> Dict[str, Path]:
+        found: Dict[str, Path] = {}
+        if not directory.exists():
+            return found
+        for path in directory.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in _AUDIO_EXTS:
+                continue
+            for variant in _stem_variants(path.stem):
+                key = _normal_song_key(variant)
+                if key and key not in found:
+                    found[key] = path
+        return found
+
+    @staticmethod
+    def _spotify_entity(url: str) -> Optional[Tuple[str, str]]:
+        raw = url.strip()
+        if raw.startswith("spotify:"):
+            parts = [p for p in raw.split(":") if p]
+            for idx, part in enumerate(parts):
+                if part in {"playlist", "album", "track"} and idx + 1 < len(parts):
+                    return part, parts[idx + 1].split("?", 1)[0]
+            return None
+
+        parsed = urlparse(raw)
+        if "open.spotify.com" not in (parsed.netloc or "").lower():
+            return None
+        parts = [p for p in (parsed.path or "").split("/") if p]
+        for idx, part in enumerate(parts):
+            if part in {"playlist", "album", "track"} and idx + 1 < len(parts):
+                return part, parts[idx + 1].split("?", 1)[0]
+        return None
+
+    async def _songs_from_spotify_api(
+        self,
+        url: str,
+        client_id: str,
+        client_secret: str,
+    ) -> Tuple[List[SpotifySongRef], Optional[str]]:
+        entity = self._spotify_entity(url)
+        if not entity:
+            return [], None
+        entity_type, entity_id = entity
+
+        def fetch() -> Tuple[List[SpotifySongRef], Optional[str]]:
+            import httpx
+
+            songs: List[SpotifySongRef] = []
+
+            def add_track(track: Optional[Dict], fallback_artist: str = "") -> None:
+                if not track:
+                    return
+                if track.get("type") and track.get("type") != "track":
+                    return
+                title = (track.get("name") or track.get("title") or "").strip()
+                artists = track.get("artists") or []
+                artist = ", ".join(
+                    (a.get("name") or "").strip()
+                    for a in artists
+                    if isinstance(a, dict) and (a.get("name") or "").strip()
+                ).strip()
+                artist = artist or fallback_artist.strip()
+                if title and artist:
+                    songs.append(SpotifySongRef(artist=artist, name=title))
+
+            timeout = httpx.Timeout(20.0, connect=10.0)
+            with httpx.Client(timeout=timeout, headers={"User-Agent": "Crate/0.1"}) as client:
+                token_response = client.post(
+                    "https://accounts.spotify.com/api/token",
+                    data={"grant_type": "client_credentials"},
+                    auth=(client_id, client_secret),
+                )
+                token_response.raise_for_status()
+                token = token_response.json().get("access_token")
+                if not token:
+                    return [], None
+
+                headers = {"Authorization": f"Bearer {token}"}
+                api_base = "https://api.spotify.com/v1"
+
+                if entity_type == "track":
+                    response = client.get(f"{api_base}/tracks/{entity_id}", headers=headers)
+                    response.raise_for_status()
+                    track = response.json()
+                    add_track(track)
+                    album = track.get("album") or {}
+                    return songs, album.get("name") or None
+
+                if entity_type == "album":
+                    meta_response = client.get(f"{api_base}/albums/{entity_id}", headers=headers)
+                    meta_response.raise_for_status()
+                    meta = meta_response.json()
+                    title = meta.get("name") or None
+                    fallback_artist = ", ".join(
+                        (a.get("name") or "").strip()
+                        for a in (meta.get("artists") or [])
+                        if isinstance(a, dict) and (a.get("name") or "").strip()
+                    )
+                    next_url: Optional[str] = f"{api_base}/albums/{entity_id}/tracks?limit=50&offset=0"
+                    seen_pages = set()
+                    while next_url and next_url not in seen_pages:
+                        seen_pages.add(next_url)
+                        response = client.get(next_url, headers=headers)
+                        response.raise_for_status()
+                        page = response.json()
+                        for track in page.get("items") or []:
+                            add_track(track, fallback_artist)
+                        next_url = page.get("next")
+                    return songs, title
+
+                meta_response = client.get(
+                    f"{api_base}/playlists/{entity_id}",
+                    headers=headers,
+                    params={"fields": "name"},
+                )
+                meta_response.raise_for_status()
+                title = meta_response.json().get("name") or None
+
+                next_url = f"{api_base}/playlists/{entity_id}/tracks?limit=100&offset=0"
+                seen_pages = set()
+                while next_url and next_url not in seen_pages:
+                    seen_pages.add(next_url)
+                    response = client.get(next_url, headers=headers)
+                    response.raise_for_status()
+                    page = response.json()
+                    for item in page.get("items") or []:
+                        add_track((item or {}).get("track"))
+                    next_url = page.get("next")
+                return songs, title
+
+        return await asyncio.to_thread(fetch)
+
     async def _download_with_ytdlp_search(self, query: str, subfolder: Optional[str]) -> Optional[str]:
         from yt_dlp import YoutubeDL
 
@@ -532,8 +687,17 @@ class SpotdlDownloader:
         has_cookie_fallback = bool(downloader_settings.get("cookie_file"))
 
         playlist_title = None
+        songs: List[SpotifySongRef] = []
         try:
-            songs, playlist_title = await self._songs_from_spotify_embed(url)
+            songs, playlist_title = await self._songs_from_spotify_api(url, client_id, client_secret)
+            if songs:
+                log.info("spotify api resolved %s track(s) for %s", len(songs), url)
+        except Exception as exc:
+            log.warning("spotify api metadata failed: %s", exc)
+
+        try:
+            if not songs:
+                songs, playlist_title = await self._songs_from_spotify_embed(url)
         except Exception as exc:
             log.warning("spotify embed metadata failed: %s", exc)
             songs = []
@@ -553,14 +717,20 @@ class SpotdlDownloader:
             playlist_title=playlist_title,
         )
 
+        existing_by_key = self._existing_audio_by_song_key(out_dir)
+        if existing_by_key:
+            log.info("spotify folder scan found %s existing audio file(s) in %s", len(existing_by_key), out_dir)
+
         files: List[str] = []
         failures: List[str] = []
+        skipped_existing = 0
         for i, song in enumerate(songs):
             if self.cancel_event.is_set():
                 break
 
             track_title = f"{getattr(song, 'artist', '') or ''} - {getattr(song, 'name', '') or ''}".strip(" -")
             child_index = i + 1
+            song_key = self._song_key(song)
             self._run_cb(
                 phase="downloading",
                 progress=(i / total) * 100.0 if total else 0.0,
@@ -571,6 +741,22 @@ class SpotdlDownloader:
                 playlist_title=playlist_title,
                 current_track_title=track_title or None,
             )
+            existing_path = existing_by_key.get(song_key)
+            if existing_path:
+                skipped_existing += 1
+                self._run_cb(
+                    phase="child_skipped",
+                    progress=((i + 1) / total) * 100.0 if total else 100.0,
+                    playlist_index=child_index,
+                    playlist_total=total if total > 1 else None,
+                    playlist_title=playlist_title,
+                    title=getattr(song, "name", None),
+                    artist=getattr(song, "artist", None),
+                    current_track_title=track_title or None,
+                    file=str(existing_path),
+                )
+                continue
+
             try:
                 async def download_current_settings():
                     return await asyncio.wait_for(
@@ -612,6 +798,8 @@ class SpotdlDownloader:
 
                 if path:
                     files.append(str(path))
+                    if song_key:
+                        existing_by_key[song_key] = Path(path)
                     self._run_cb(
                         phase="child_complete",
                         playlist_index=child_index,
@@ -655,6 +843,9 @@ class SpotdlDownloader:
                     artist=getattr(song, "artist", None),
                     error=msg,
                 )
+
+        if skipped_existing:
+            log.info("spotify folder scan skipped %s existing track(s)", skipped_existing)
 
         if failures:
             summary = f"{len(failures)} of {total} Spotify track(s) failed"

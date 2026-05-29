@@ -7,20 +7,12 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from .models import CookieEntry, Platform
+from .secure_io import ensure_private_dir, write_private_text
 
 
 YOUTUBE_AUTH = {"__Secure-1PSID", "__Secure-3PSIDTS", "SAPISID", "SID", "SSID", "HSID", "APISID", "LOGIN_INFO"}
 SPOTIFY_AUTH = {"sp_dc", "sp_key", "sp_t"}
 SOUNDCLOUD_AUTH = {"oauth_token", "sc_anonymous_id"}
-
-
-def _write_private_text(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content)
-    try:
-        path.chmod(0o600)
-    except OSError:
-        pass
 
 
 def detect_platform(domains: List[str]) -> Platform:
@@ -76,8 +68,9 @@ def earliest_auth_expiry(parsed, auth_names: set) -> Optional[datetime]:
 
 class CookieStore:
     def __init__(self, app_data: Path):
+        ensure_private_dir(app_data)
         self.dir = app_data / "cookies"
-        self.dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_dir(self.dir)
         self.index_path = app_data / "cookies_index.json"
         self.entries: Dict[str, CookieEntry] = {}
         self._load_index()
@@ -96,7 +89,7 @@ class CookieStore:
 
     def _save_index(self) -> None:
         data = {"entries": [e.model_dump(mode="json") for e in self.entries.values()]}
-        _write_private_text(self.index_path, json.dumps(data, indent=2))
+        write_private_text(self.index_path, json.dumps(data, indent=2))
 
     def list(self) -> List[CookieEntry]:
         return sorted(self.entries.values(), key=lambda e: e.created_at, reverse=True)
@@ -134,7 +127,7 @@ class CookieStore:
         path = self.dir / entry.filename
         if not content.lstrip().startswith("# Netscape"):
             content = "# Netscape HTTP Cookie File\n" + content
-        _write_private_text(path, content)
+        write_private_text(path, content)
 
         self.entries[entry.id] = entry
         self._save_index()
