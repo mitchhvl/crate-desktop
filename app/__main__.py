@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import socket
 import sys
 import threading
@@ -12,7 +13,7 @@ from urllib.parse import urlparse
 import httpx
 import uvicorn
 import webview
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from backend.main import app, state
 
@@ -23,6 +24,8 @@ logging.basicConfig(level=logging.INFO, format="[%(name)s] %(message)s")
 
 HERE = Path(__file__).resolve().parent
 ICON_PATH = HERE / "icon.png"
+ICON_ICO_PATH = HERE / "icon.ico"
+ICON_ICNS_PATH = HERE / "icon.icns"
 
 
 def find_free_port() -> int:
@@ -33,35 +36,111 @@ def find_free_port() -> int:
     return port
 
 
-def ensure_icon() -> Path:
-    if ICON_PATH.exists():
-        return ICON_PATH
-    size = 512
-    img = Image.new("RGBA", (size, size), (10, 10, 11, 255))
+def _lerp(a: int, b: int, t: float) -> int:
+    return int(a + (b - a) * t)
+
+
+def _rounded_mask(size: int, radius: int) -> Image.Image:
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size, size), radius=radius, fill=255)
+    return mask
+
+
+def _draw_crate_icon(size: int = 1024) -> Image.Image:
+    scale = size / 1024
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+
+    shadow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    shadow_d = ImageDraw.Draw(shadow)
+    shadow_d.rounded_rectangle(
+        (52 * scale, 64 * scale, 972 * scale, 984 * scale),
+        radius=int(214 * scale),
+        fill=(0, 0, 0, 86),
+    )
+    img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(int(22 * scale))))
+
+    base = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    pix = base.load()
+    for y in range(size):
+        for x in range(size):
+            nx = x / max(1, size - 1)
+            ny = y / max(1, size - 1)
+            blue = max(0.0, 1.0 - math.hypot(nx - 0.24, ny - 0.18) * 1.38)
+            cool = max(0.0, 1.0 - math.hypot(nx - 0.72, ny - 0.14) * 1.75)
+            depth = min(1.0, ny * 0.78 + nx * 0.24)
+            r = _lerp(9, 24, depth) + int(24 * blue)
+            g = _lerp(13, 28, depth) + int(64 * blue) + int(18 * cool)
+            b = _lerp(21, 34, depth) + int(158 * blue) + int(36 * cool)
+            pix[x, y] = (min(r, 255), min(g, 255), min(b, 255), 255)
+    base.putalpha(_rounded_mask(size, int(216 * scale)))
+    img.alpha_composite(base)
+
     d = ImageDraw.Draw(img)
-    cx = cy = size // 2
-    for r in range(220, 0, -2):
-        t = r / 220
-        col = (
-            int(255 - (255 - 255) * t),
-            int(107 + (77 - 107) * (1 - t)),
-            int(53 + (109 - 53) * (1 - t)),
-            255,
-        )
-        d.ellipse([(cx - r, cy - r), (cx + r, cy + r)], fill=col)
-    try:
-        font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 320)
-    except Exception:
-        try:
-            font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 320)
-        except Exception:
-            font = ImageFont.load_default()
-    bbox = d.textbbox((0, 0), "C", font=font)
-    tw = bbox[2] - bbox[0]
-    th = bbox[3] - bbox[1]
-    d.text((cx - tw // 2 - bbox[0], cy - th // 2 - bbox[1] - 10), "C", font=font, fill=(20, 16, 14, 255))
+    d.rounded_rectangle(
+        (18 * scale, 18 * scale, 1006 * scale, 1006 * scale),
+        radius=int(228 * scale),
+        outline=(255, 255, 255, 58),
+        width=max(2, int(4 * scale)),
+    )
+    d.arc(
+        (290 * scale, 278 * scale, 734 * scale, 722 * scale),
+        start=35,
+        end=330,
+        fill=(248, 252, 255, 244),
+        width=max(12, int(56 * scale)),
+    )
+    d.arc(
+        (334 * scale, 322 * scale, 690 * scale, 678 * scale),
+        start=36,
+        end=329,
+        fill=(82, 151, 255, 82),
+        width=max(4, int(16 * scale)),
+    )
+    d.ellipse(
+        (474 * scale, 464 * scale, 550 * scale, 540 * scale),
+        fill=(248, 252, 255, 245),
+    )
+    d.ellipse(
+        (494 * scale, 484 * scale, 530 * scale, 520 * scale),
+        fill=(47, 140, 255, 255),
+    )
+    d.rounded_rectangle(
+        (252 * scale, 190 * scale, 772 * scale, 236 * scale),
+        radius=int(23 * scale),
+        fill=(255, 255, 255, 36),
+    )
+    return img
+
+
+def _write_icns(source: Image.Image) -> None:
+    import shutil
+    import subprocess
+    import tempfile
+
+    if shutil.which("iconutil") is None:
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        iconset = Path(tmp) / "Crate.iconset"
+        iconset.mkdir()
+        for size in (16, 32, 128, 256, 512):
+            source.resize((size, size), Image.Resampling.LANCZOS).save(iconset / f"icon_{size}x{size}.png")
+            source.resize((size * 2, size * 2), Image.Resampling.LANCZOS).save(iconset / f"icon_{size}x{size}@2x.png")
+        subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(ICON_ICNS_PATH)], check=False)
+
+
+def ensure_icon() -> Path:
+    if ICON_PATH.exists() and ICON_ICO_PATH.exists() and (ICON_ICNS_PATH.exists() or sys.platform != "darwin"):
+        return ICON_PATH
+
+    img = _draw_crate_icon(1024)
     img.save(ICON_PATH)
-    log.info("Generated icon at %s", ICON_PATH)
+    img.save(
+        ICON_ICO_PATH,
+        sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+    )
+    if sys.platform == "darwin" or not ICON_ICNS_PATH.exists():
+        _write_icns(img)
+    log.info("Generated platform icons at %s", HERE)
     return ICON_PATH
 
 

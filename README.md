@@ -65,7 +65,7 @@ Outputs:
 - Linux → `dist/Crate/Crate` (run directly; bundle into AppImage with a separate tool if desired)
 - Windows → `dist/Crate/Crate.exe`
 
-`build.sh` regenerates `app/icon.png` if missing, then runs `pyinstaller build/crate.spec`. The spec uses `collect_all` for `yt_dlp`, `spotdl`, `shazamio`, `ytmusicapi`, `spotipy`, `mutagen`, `pydub`, etc., so all extractor modules and metadata files travel with the bundle.
+`build.sh` regenerates the platform icon assets if missing, then runs `pyinstaller build/crate.spec`. The spec uses `collect_all` for `yt_dlp`, `spotdl`, `shazamio`, `ytmusicapi`, `spotipy`, `mutagen`, `pydub`, etc., so all extractor modules and metadata files travel with the bundle.
 
 If `ffmpeg` and `ffprobe` are available on `PATH` during packaging, they are bundled into the app and made available at runtime through `build/runtime_hook.py`.
 

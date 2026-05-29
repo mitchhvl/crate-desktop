@@ -8,6 +8,7 @@ Crate is a native desktop downloader for DJs and collectors. It queues downloads
 - Added a pre-download folder scan for Spotify playlists so existing `Artist - Title` files are skipped and only new tracks are added to the target folder.
 - Added per-track `exists` status in playlist drill-downs so skipped duplicates are visible instead of looking like missing work.
 - Remade the desktop UI with a more native, polished look, including dark/light mode, refined controls, and smoother transitions.
+- Updated the bundled app icon for macOS, Windows, and Linux so release builds use the new Crate logo.
 - Kept the local/offline app posture: bundled frontend assets, stricter localhost security headers, and private storage for settings/cookies.
 - Improved Spotify reliability with Web API metadata first, embed fallback second, and direct yt-dlp search fallback for track downloads.
 

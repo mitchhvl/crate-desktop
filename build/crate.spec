@@ -5,7 +5,7 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 datas = []
 binaries = []
