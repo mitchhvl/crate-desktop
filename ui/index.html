@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crate</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true"><span></span></div>
+    <div class="brand-text">
+      <div class="brand-name">Crate</div>
+      <div class="brand-meta mono"><span id="version"></span> <span class="activity" id="activity" role="status"></span></div>
+    </div>
+    <div class="eq" id="eq" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+  </div>
+
+  <div class="topbar-right">
+    <div class="folder-control">
+      <span class="label">Folder</span>
+      <span class="folder-path mono" id="folder-path"></span>
+      <button class="btn btn-small" id="folder-change">Change</button>
+      <button class="btn btn-small btn-ghost" id="folder-open" title="Open the download folder">↗ Open</button>
+    </div>
+    <div class="account-pills" id="account-pills"></div>
+    <button class="theme-toggle" id="theme-toggle" aria-label="Switch between light and dark">
+      <span class="theme-track" aria-hidden="true"><span class="theme-thumb"></span></span>
+    </button>
+  </div>
+</header>
+
+<div class="banner" id="tools-banner" hidden></div>
+
+<main class="layout">
+  <section class="panel" aria-label="Add music">
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="download">Download</button>
+      <button role="tab" data-tab="djset">DJ Set</button>
+      <button role="tab" data-tab="playlists">Playlists</button>
+      <button role="tab" data-tab="accounts">Accounts</button>
+      <button role="tab" data-tab="settings">Settings</button>
+      <button role="tab" data-tab="logs" hidden>Logs</button>
+    </div>
+
+    <!-- New download -->
+    <div class="tab-body stack" data-panel="download" role="tabpanel">
+      <div>
+        <span class="label" id="source-label">Source</span>
+        <div class="segments" id="sources" role="radiogroup" aria-labelledby="source-label">
+          <button role="radio" data-source="link">Link</button>
+          <button role="radio" data-source="youtube_music">YT Music</button>
+          <button role="radio" data-source="youtube">YouTube</button>
+          <button role="radio" data-source="spotify">Spotify</button>
+          <button role="radio" data-source="tidal">TIDAL</button>
+          <button role="radio" data-source="deezer">Deezer</button>
+          <button role="radio" data-source="soundcloud">SoundCloud</button>
+        </div>
+      </div>
+
+      <form id="link-form" class="stack-small">
+        <div class="row-between">
+          <label class="label" for="link">Link</label>
+          <span class="pill pl-unknown" id="link-platform" hidden></span>
+        </div>
+        <textarea class="mono" id="link" rows="2" spellcheck="false" autocomplete="off"
+          placeholder="Paste a YouTube, SoundCloud, Bandcamp, Spotify, TIDAL or Deezer link"></textarea>
+        <p class="hint" id="link-hint"></p>
+      </form>
+
+      <div id="search" class="stack-small" hidden>
+        <p class="note" id="source-note" hidden></p>
+        <form id="search-form" class="row">
+          <input type="search" id="query" aria-label="Search" spellcheck="false" autocomplete="off">
+          <button class="btn btn-primary" id="search-button">Search</button>
+        </form>
+        <div class="row" id="shelves" hidden>
+          <button class="btn btn-small" type="button" data-shelf="tracks">♥ Liked tracks</button>
+          <button class="btn btn-small" type="button" data-shelf="playlists">My playlists</button>
+          <button class="btn btn-small" type="button" data-shelf="albums">My albums</button>
+        </div>
+        <div id="own" class="stack-small" hidden>
+          <span class="label">In your playlists</span>
+          <div class="scan-tracks" id="own-rows"></div>
+          <p class="hint" id="own-state"></p>
+        </div>
+        <span class="label" id="results-label" hidden></span>
+        <div class="results" id="results"></div>
+      </div>
+
+      <div class="options">
+        <div>
+          <label class="label" for="format">Format</label>
+          <select id="format">
+            <option value="mp3">MP3</option>
+            <option value="flac">FLAC</option>
+            <option value="m4a">M4A (AAC)</option>
+            <option value="opus">OPUS</option>
+            <option value="wav">WAV</option>
+            <option value="aiff">AIFF</option>
+          </select>
+        </div>
+        <div>
+          <span class="label" id="bitrate-label">Bitrate</span>
+          <div class="bitrates" id="bitrates" role="radiogroup" aria-labelledby="bitrate-label">
+            <button type="button" class="btn" role="radio" data-bitrate="128">128k</button>
+            <button type="button" class="btn" role="radio" data-bitrate="192">192k</button>
+            <button type="button" class="btn" role="radio" data-bitrate="256">256k</button>
+            <button type="button" class="btn" role="radio" data-bitrate="320">320k</button>
+          </div>
+        </div>
+      </div>
+      <p class="hint" id="format-hint" hidden></p>
+
+      <div>
+        <label class="label" for="audio-source">Audio from <span class="optional">(for Spotify, TIDAL, Deezer and DJ sets)</span></label>
+        <select id="audio-source"></select>
+        <p class="hint" id="audio-source-hint"></p>
+      </div>
+
+      <div>
+        <label class="label" for="subfolder">Subfolder <span class="optional">(optional)</span></label>
+        <input id="subfolder" maxlength="200" spellcheck="false" autocomplete="off" placeholder="e.g. hardgroove-set-1">
+      </div>
+
+      <button class="btn btn-primary btn-wide" id="add" form="link-form" disabled>↓ Drop to queue</button>
+    </div>
+
+    <!-- DJ set -->
+    <div class="tab-body stack" data-panel="djset" role="tabpanel" hidden>
+      <form id="scan-form" class="stack">
+        <div>
+          <label class="label" for="scan-url">DJ set or mix</label>
+          <input class="mono" id="scan-url" spellcheck="false" autocomplete="off" placeholder="YouTube, SoundCloud or Mixcloud link">
+          <p class="hint">Crate listens to a piece of every part and finds out which tracks are in it.</p>
+        </div>
+        <div>
+          <label class="label" for="scan-chunk">Listen every <span class="mono optional" id="scan-chunk-value">60s</span></label>
+          <input type="range" id="scan-chunk" min="15" max="180" step="5" value="60">
+          <div class="range-marks mono"><span>15s, thorough</span><span>180s, quick</span></div>
+        </div>
+        <div class="row">
+          <button class="btn btn-primary btn-wide" id="scan-start" disabled>◎ Scan set</button>
+          <button class="btn btn-ghost" type="button" id="scan-clear" hidden>Clear</button>
+        </div>
+      </form>
+      <div id="scan"></div>
+    </div>
+
+    <!-- Playlists -->
+    <div class="tab-body stack" data-panel="playlists" role="tabpanel" hidden>
+      <div id="kept" class="stack-small" hidden>
+        <div class="row-between">
+          <span class="label">Kept the same</span>
+          <button class="btn btn-small btn-primary" id="sync-all" title="Bring over what is new since the last time">↻ Sync all</button>
+        </div>
+        <div id="kept-list" class="stack-small"></div>
+      </div>
+
+      <article class="copy" id="round" hidden>
+        <p class="card-title" id="round-title"></p>
+        <div class="progress" id="round-bar"><div id="round-fill"></div></div>
+        <p class="hint" id="round-status"></p>
+        <p class="card-error" id="round-problems" hidden></p>
+        <div id="round-check" class="stack-small" hidden>
+          <p class="hint">These look a lot like what you have, but may be another version. Listen, and tick the ones that are right.</p>
+          <div class="row" id="round-tools"></div>
+          <div class="scan-tracks" id="round-tracks"></div>
+        </div>
+        <footer class="row">
+          <button class="btn btn-primary grow" type="button" id="round-go" hidden></button>
+          <button class="btn btn-small btn-ghost" type="button" id="round-later" hidden>Later</button>
+          <button class="btn btn-small btn-ghost" type="button" id="round-stop" hidden>■ Stop</button>
+          <button class="btn btn-small btn-ghost" type="button" id="round-toggle" hidden></button>
+          <button class="btn btn-small btn-ghost" type="button" id="round-close" hidden>Close</button>
+        </footer>
+        <div id="round-copies" class="stack-small" hidden></div>
+      </article>
+
+      <div class="segments" id="copy-mode" role="radiogroup" aria-label="What to copy">
+        <button type="button" role="radio" data-mode="all">All my playlists</button>
+        <button type="button" role="radio" data-mode="one">One playlist</button>
+      </div>
+
+      <form id="all-form" class="stack">
+        <div>
+          <label class="label" for="all-from">My playlists on</label>
+          <select id="all-from"></select>
+          <p class="hint copy-hint" id="all-from-hint"></p>
+        </div>
+        <div role="group" aria-labelledby="all-to-label">
+          <span class="label" id="all-to-label">Copy them to</span>
+          <div class="checks" id="all-to"></div>
+          <p class="hint copy-hint" id="all-to-hint"></p>
+        </div>
+        <label class="switch-row"><span>Both ways<small>Also bring over what you have there.</small></span><input type="checkbox" class="switch" id="all-both"></label>
+        <label class="switch-row"><span>New playlists too<small>The ones you make later come along when you press “Sync all”.</small></span><input type="checkbox" class="switch" id="all-new"></label>
+        <div class="stack-small">
+          <div id="all-lists" class="stack-small" hidden>
+            <div class="row" id="all-tools"><input type="search" id="all-filter" aria-label="Filter" placeholder="Filter" spellcheck="false" autocomplete="off"></div>
+            <div class="scan-tracks" id="all-rows"></div>
+          </div>
+          <p class="hint" id="all-hint"></p>
+        </div>
+        <button class="btn btn-primary btn-wide" id="all-start" disabled></button>
+        <p class="hint">Crate adds what it is sure of right away, and asks you about the rest. It never removes any tracks. After this, it only looks at what has changed.</p>
+      </form>
+
+      <form id="copy-form" class="stack" hidden>
+        <div>
+          <label class="label" for="copy-from">Copy from</label>
+          <div class="copy-choice">
+            <select id="copy-from"></select>
+            <select id="copy-from-list" aria-label="Playlist to copy"></select>
+            <input class="mono" id="copy-link" aria-label="Link to a playlist" spellcheck="false" autocomplete="off" placeholder="Paste a link to a playlist" hidden>
+          </div>
+          <p class="hint copy-hint" id="copy-from-hint"></p>
+        </div>
+        <div>
+          <label class="label" for="copy-to">To</label>
+          <div class="copy-choice">
+            <select id="copy-to"></select>
+            <select id="copy-to-list" aria-label="Playlist to add to"></select>
+          </div>
+          <p class="hint copy-hint" id="copy-to-hint"></p>
+        </div>
+        <label class="switch-row"><span>Both ways<small>Also add to the first playlist what only the second one has.</small></span><input type="checkbox" class="switch" id="copy-both"></label>
+        <button class="btn btn-primary btn-wide" id="copy-start" disabled>⇄ Compare</button>
+        <p class="hint">You first get to see which tracks Crate found. It only ever adds tracks and never removes any.</p>
+      </form>
+      <div id="copies" class="stack"></div>
+    </div>
+
+    <!-- Accounts -->
+    <div data-panel="accounts" role="tabpanel" hidden>
+      <div class="tabs tabs-sub" role="tablist" id="account-tabs">
+        <button role="tab" data-account="tidal"><span class="dot" role="img"></span>TIDAL</button>
+        <button role="tab" data-account="spotify"><span class="dot" role="img"></span>Spotify</button>
+        <button role="tab" data-account="youtube"><span class="dot" role="img"></span>YouTube</button>
+        <button role="tab" data-account="soundcloud"><span class="dot" role="img"></span>SoundCloud</button>
+        <button role="tab" data-account="deezer"><span class="dot" role="img"></span>Deezer</button>
+        <button role="tab" data-account="bandcamp"><span class="dot" role="img"></span>Bandcamp</button>
+      </div>
+
+      <div class="tab-body stack" data-account-panel="tidal">
+        <div id="tidal-linked" class="stack" hidden>
+          <div class="account-card">
+            <span class="pill pl-tidal">TIDAL</span>
+            <div class="grow"><span id="tidal-user"></span><small id="tidal-state"></small></div>
+            <button class="btn btn-small btn-danger" id="tidal-logout">Sign out</button>
+          </div>
+          <p class="hint">Open <b>Download → TIDAL</b> for your playlists, albums and liked tracks, or paste a TIDAL link.</p>
+          <div class="note stack-small" id="tidal-rights" hidden>
+            <p>What Crate may do at TIDAL:</p>
+            <ul class="rights" id="tidal-rights-list"></ul>
+            <div id="tidal-missing" class="stack-small">
+              <p class="hint">For the rest, open <button type="button" class="link" data-help="tidal">the dashboard</button>, go to the settings of your app, switch on what is missing and save. Then:</p>
+              <button class="btn btn-wide" type="button" id="tidal-more">Ask TIDAL again</button>
+            </div>
+          </div>
+        </div>
+        <form id="tidal-setup" class="stack">
+          <ol class="steps">
+            <li>Open the <button type="button" class="link" data-help="tidal">TIDAL developer dashboard</button>, sign in and create an app. This is free.</li>
+            <li>In the settings of the app, add this redirect address exactly as it is here: <button type="button" class="link mono" id="tidal-redirect-copy" title="Click to copy"></button></li>
+            <li>Switch on the scopes <span class="mono">playlists.read</span>, <span class="mono">playlists.write</span> and <span class="mono">collection.read</span> there, and save.
+              <label class="scope"><input type="checkbox" id="tidal-search"><span>I switched on <span class="mono">search.read</span> as well, to search TIDAL and to find songs there when copying a playlist</span></label>
+            </li>
+            <li>Paste the app's Client ID here. There is no need for the Client Secret.</li>
+          </ol>
+          <div>
+            <label class="label" for="tidal-client">Client ID</label>
+            <input class="mono" id="tidal-client" spellcheck="false" autocomplete="off">
+          </div>
+          <details>
+            <summary>Use another redirect address</summary>
+            <div class="stack-small">
+              <input class="mono" id="tidal-redirect" spellcheck="false" autocomplete="off" aria-label="Redirect address">
+              <p class="hint">Must match the dashboard exactly. If TIDAL refuses 127.0.0.1, use any https address you own; Crate then asks you to paste the address you end up at.</p>
+            </div>
+          </details>
+          <button class="btn btn-primary btn-wide" id="tidal-login">Sign in with TIDAL</button>
+        </form>
+        <div id="tidal-waiting" class="stack" hidden>
+          <p class="note">Sign in on TIDAL's page in your browser. Crate notices by itself when you are done.</p>
+          <form id="tidal-paste-form" class="row" hidden>
+            <input class="mono" id="tidal-paste" spellcheck="false" autocomplete="off" aria-label="Final address" placeholder="Paste the address your browser ended up at">
+            <button class="btn btn-primary">Continue</button>
+          </form>
+          <div class="row">
+            <button class="btn grow" type="button" data-login-reopen="tidal">Open the page again</button>
+            <button class="btn btn-ghost grow" type="button" data-login-cancel="tidal">Cancel</button>
+          </div>
+          <div class="note stack-small">
+            <p><b>Does TIDAL show error 1002?</b> Then something Crate asks for is not switched on for your app in TIDAL's dashboard. It now asks for <span class="mono" id="tidal-asked"></span>.</p>
+            <p class="warn" id="tidal-nothing" hidden>TIDAL refuses all of it, so nothing is switched on yet. Open <button type="button" class="link" data-help="tidal">the dashboard</button>, go to the settings of your app, switch these on and save. Then open the page again.</p>
+            <button class="btn btn-primary btn-wide" type="button" id="tidal-less">Error 1002: ask for less</button>
+            <p class="hint"><b>Error 1005 or 11102</b> means that the Client ID or the redirect address is different from the one in the dashboard. That should be exactly <span class="mono" id="tidal-redirect-check"></span>, without anything added.</p>
+            <p class="hint">Still an error? Some new apps have a problem that only TIDAL can solve; <button type="button" class="link" data-help="tidal_forum">their forum</button> is the place to ask.</p>
+          </div>
+        </div>
+        <div class="note">
+          <p><b>Audio does not come from TIDAL.</b> TIDAL does not let other apps download its music. Crate reads your playlists, albums and favourites, and finds the same recordings at the source you choose, just like it does for Spotify and Deezer.</p>
+          <p>Your developer app is bound by <button type="button" class="link" data-help="tidal_terms">TIDAL's developer terms</button>, which restrict combining TIDAL with other services and copying playlists from there. Crate is not affiliated with TIDAL.</p>
+        </div>
+      </div>
+
+      <div class="tab-body stack" data-account-panel="spotify" hidden>
+        <div id="spotify-linked" class="stack" hidden>
+          <div class="account-card">
+            <span class="pill pl-spotify">Spotify</span>
+            <div class="grow"><span id="spotify-user"></span><small id="spotify-state"></small></div>
+            <button class="btn btn-small btn-danger" id="spotify-logout">Sign out</button>
+          </div>
+          <p class="hint">Open <b>Download → Spotify</b> for your playlists, albums and liked songs, or paste a Spotify link.</p>
+        </div>
+        <div id="spotify-waiting" class="stack" hidden>
+          <p class="note">Sign in on Spotify's page in your browser. Crate notices by itself when you are done.</p>
+          <div class="row">
+            <button class="btn grow" type="button" data-login-reopen="spotify">Open the page again</button>
+            <button class="btn btn-ghost grow" type="button" data-login-cancel="spotify">Cancel</button>
+          </div>
+          <p class="hint"><b>“Invalid redirect URI”?</b> Then add <span class="mono">http://127.0.0.1:8000/</span> to your app in <button type="button" class="link" data-help="spotify">the dashboard</button>, exactly like that, save it and open the page again. With <b>“Invalid client”</b>, the Client ID is not right.</p>
+        </div>
+        <form id="spotify-setup" class="stack">
+          <p class="hint">Spotify links work without an account. Sign in to use your own playlists and liked songs, to search Spotify, to read long playlists, and to copy playlists to Spotify.</p>
+          <ol class="steps">
+            <li>Open the <button type="button" class="link" data-help="spotify">Spotify developer dashboard</button>, sign in and create an app. You do this once. Spotify only allows it with a Premium account.</li>
+            <li>Add this redirect address and choose “Web API”: <button type="button" class="link mono" id="spotify-redirect" title="Click to copy">http://127.0.0.1:8000/</button></li>
+            <li>Paste the app's Client ID here.</li>
+          </ol>
+          <div>
+            <label class="label" for="spotify-id">Client ID</label>
+            <input class="mono" id="spotify-id" spellcheck="false" autocomplete="off">
+          </div>
+          <button class="btn btn-primary btn-wide" id="spotify-login">Sign in with Spotify</button>
+        </form>
+        <details id="spotify-keys">
+          <summary>Use keys without signing in <span class="pill" id="spotify-status"></span></summary>
+          <form id="spotify-form" class="stack-small">
+            <p class="hint">With the Client Secret as well, Crate can search Spotify and read public playlists without access to your account.</p>
+            <input class="mono" id="spotify-secret" type="password" autocomplete="off" aria-label="Client Secret" placeholder="Client Secret">
+            <div class="row">
+              <button class="btn btn-ghost grow" type="button" id="spotify-remove" hidden>Remove</button>
+              <button class="btn grow" id="spotify-save">Check and save</button>
+            </div>
+          </form>
+        </details>
+        <p class="note">Audio does not come from Spotify. Crate reads what is in a playlist and finds the same recordings elsewhere.</p>
+      </div>
+
+      <!-- YouTube, SoundCloud, Deezer and Bandcamp all look the same; accounts.js fills in the rest. -->
+      <div class="tab-body stack" data-account-panel="site" hidden>
+        <div class="account-card" id="site-linked" hidden>
+          <span id="site-pill"></span>
+          <div class="grow"><span id="site-user"></span><small id="site-state"></small></div>
+          <button class="btn btn-small btn-danger" id="site-logout">Sign out</button>
+        </div>
+        <p class="note" id="site-worth" hidden></p>
+        <p id="site-why"></p>
+        <div class="stack-small" id="site-setup">
+          <button class="btn btn-primary btn-wide" type="button" id="site-login"></button>
+          <p class="hint" id="site-how"></p>
+        </div>
+        <div class="stack" id="site-waiting" hidden>
+          <p class="note">Sign in in the window that has opened. Crate notices by itself when you are done, and closes it.</p>
+          <div class="row">
+            <button class="btn grow" type="button" id="site-show">Show the window</button>
+            <button class="btn btn-ghost grow" type="button" id="site-cancel">Cancel</button>
+          </div>
+          <p class="hint" id="site-trouble"></p>
+        </div>
+        <details id="site-file">
+          <summary>Use a cookies.txt file instead</summary>
+          <form id="cookie-form" class="stack-small">
+            <p class="hint">Sign in with your own browser and <button type="button" class="link" data-help="cookies">export the cookies</button> in the “Netscape” format.<span id="site-file-hint"></span></p>
+            <textarea class="mono" id="cookie-text" rows="4" spellcheck="false" autocomplete="off" aria-label="Contents of cookies.txt" placeholder="# Netscape HTTP Cookie File"></textarea>
+            <div class="row">
+              <input type="file" id="cookie-file" accept=".txt,text/plain" hidden>
+              <button class="btn btn-ghost grow" type="button" id="cookie-upload">Choose file…</button>
+              <button class="btn btn-primary grow" id="cookie-add" disabled>Add</button>
+            </div>
+            <p class="hint">Only the cookies of <span id="site-name"></span> are kept, encrypted. Treat a cookies.txt like a password, and delete the file afterwards.</p>
+          </form>
+        </details>
+      </div>
+      <p class="hint keeper" id="keeper"></p>
+    </div>
+
+    <!-- Settings -->
+    <div class="tab-body stack" data-panel="settings" role="tabpanel" hidden>
+      <div>
+        <label class="label" for="set-folder">Download folder</label>
+        <div class="row">
+          <input class="mono" id="set-folder" data-setting="download_dir" spellcheck="false" autocomplete="off">
+          <button class="btn" id="settings-browse">Browse…</button>
+        </div>
+      </div>
+      <div>
+        <label class="label" for="set-source">Audio from <span class="optional">(for Spotify, TIDAL, Deezer and DJ sets)</span></label>
+        <select id="set-source" data-setting="audio_source"></select>
+        <p class="hint" id="set-source-hint"></p>
+      </div>
+      <div class="stack-small">
+        <span class="label">In every file</span>
+        <label class="switch-row"><span>BPM and key<small>Measured from the music itself, in a fraction of a second.</small></span><input type="checkbox" class="switch" data-setting="measure"></label>
+        <label class="switch-row"><span>Write the key as</span>
+          <select class="select-small" data-setting="key_notation">
+            <option value="musical">Am, F#m (all DJ programs)</option>
+            <option value="camelot">8A, 11A (Camelot)</option>
+          </select>
+        </label>
+        <label class="switch-row"><span>Label, genre, year and ISRC<small>Looked up at Deezer, which gets the artist and title for it.</small></span><input type="checkbox" class="switch" data-setting="look_up"></label>
+        <label class="switch-row"><span>Cover art</span><input type="checkbox" class="switch" data-setting="embed_cover"></label>
+      </div>
+      <div class="stack-small">
+        <span class="label">With every list</span>
+        <label class="switch-row"><span>A playlist file for DJ software<small>An .m3u8 in the folder Playlists. In rekordbox: File › Import › Import Playlist.</small></span><input type="checkbox" class="switch" data-setting="playlist_files"></label>
+        <div class="switch-row"><span>Only what is new<small id="history-size"></small></span><button class="btn btn-small btn-ghost" id="history-forget" type="button">Forget</button></div>
+      </div>
+      <fieldset>
+        <legend class="label">Tracks at the same time</legend>
+        <div class="grid-2">
+          <label>YouTube and others <input type="number" min="1" max="8" data-setting="yt_concurrent"></label>
+          <label>SoundCloud <input type="number" min="1" max="8" data-setting="soundcloud_concurrent"></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend class="label">Pace</legend>
+        <div class="grid-3">
+          <label>Shortest pause (s) <input type="number" min="0" max="60" step="0.5" data-setting="sleep_min"></label>
+          <label>Longest pause (s) <input type="number" min="0" max="60" step="0.5" data-setting="sleep_max"></label>
+          <label>Parts per file <input type="number" min="1" max="16" data-setting="fragment_downloads"></label>
+        </div>
+        <p class="hint">A random pause after each track keeps sites from blocking you. Set both to 0 for full speed.</p>
+      </fieldset>
+      <div class="switch-row" id="zoom">
+        <span>Size<small>Also with ⌘ or Ctrl and + or −, or by pinching.</small></span>
+        <div class="zoom-buttons">
+          <button class="btn btn-small" type="button" data-zoom="-1" aria-label="Smaller">−</button>
+          <button class="btn btn-small btn-ghost mono" type="button" data-zoom="0" id="zoom-value" title="Back to 100%">100%</button>
+          <button class="btn btn-small" type="button" data-zoom="1" aria-label="Larger">+</button>
+        </div>
+      </div>
+      <label class="switch-row"><span>Show the Logs tab<small>For finding out what went wrong.</small></span><input type="checkbox" class="switch" data-setting="show_logs"></label>
+      <div>
+        <span class="label">Tools</span>
+        <div class="stack-small" id="tool-list"></div>
+      </div>
+      <p class="hint" id="settings-saved" role="status"></p>
+    </div>
+
+    <!-- Logs -->
+    <div data-panel="logs" role="tabpanel" class="logs" hidden>
+      <div class="row-between logs-bar">
+        <span class="hint mono" id="log-count"></span>
+        <div class="row">
+          <select id="log-level" class="select-small" aria-label="Level">
+            <option value="0">Everything</option>
+            <option value="1" selected>Info and up</option>
+            <option value="2">Warnings and up</option>
+            <option value="3">Errors</option>
+          </select>
+          <label class="check"><input type="checkbox" id="log-scroll" checked> follow</label>
+          <button class="btn btn-small btn-ghost" id="log-copy">Copy</button>
+          <button class="btn btn-small btn-ghost" id="log-clear">Clear</button>
+        </div>
+      </div>
+      <div class="log-lines mono" id="log-lines" tabindex="0"></div>
+    </div>
+  </section>
+
+  <section class="queue" aria-label="Queue">
+    <div class="row-between queue-bar">
+      <h2>Queue</h2>
+      <div class="row">
+        <span class="hint" id="queue-count"></span>
+        <button class="btn btn-small btn-ghost" id="queue-clear" disabled>Clear finished</button>
+      </div>
+    </div>
+    <div class="cards" id="cards"></div>
+    <div class="empty" id="queue-empty">
+      <div class="empty-title">empty crate</div>
+      <div>paste a link on the left and drop it to the queue</div>
+    </div>
+  </section>
+</main>
+
+<dialog id="welcome">
+  <div class="stack">
+    <div class="row welcome-head">
+      <div class="brand-mark" aria-hidden="true"><span></span></div>
+      <h2>Add your accounts</h2>
+    </div>
+    <p>Crate works without accounts, but gets more done with them:</p>
+    <ul class="steps">
+      <li><b>YouTube and SoundCloud</b>: the higher quality of your Premium or Go+ account.</li>
+      <li><b>TIDAL, Spotify and Deezer</b>: your own playlists, albums and favourites.</li>
+    </ul>
+    <p>YouTube, SoundCloud and Deezer take one click. TIDAL and Spotify ask you to make a free key first.</p>
+    <div class="row">
+      <button class="btn btn-primary grow" id="welcome-accounts">Set up accounts</button>
+      <button class="btn btn-ghost grow" id="welcome-skip">Not now</button>
+    </div>
+    <p class="hint">You will find this again under Accounts.</p>
+  </div>
+</dialog>
+
+<dialog id="source-dialog" aria-labelledby="source-title">
+  <form class="stack" id="source-form">
+    <h2 id="source-title">Where should the audio come from?</h2>
+    <p class="hint">Spotify, TIDAL and Deezer do not let other apps download their music. Crate looks for the same recordings at a source of your choice.</p>
+    <div class="stack-small" id="source-choices" role="radiogroup" aria-labelledby="source-title"></div>
+    <label class="switch-row"><span>Always use this source<small>You can change it under Settings at any time.</small></span><input type="checkbox" class="switch" id="source-always"></label>
+    <div class="row">
+      <button class="btn btn-ghost grow" type="button" id="source-cancel">Cancel</button>
+      <button class="btn btn-primary grow">Download</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <div class="stack">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="row">
+      <button class="btn btn-ghost grow" type="button" id="confirm-no">Cancel</button>
+      <button class="btn btn-danger grow" type="button" id="confirm-yes"></button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div class="zoom-note mono" id="zoom-note" aria-hidden="true"></div>
+
+</body>
+</html>
