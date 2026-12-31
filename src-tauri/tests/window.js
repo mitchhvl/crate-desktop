@@ -364,11 +364,14 @@
     check("what you read stays put when jobs are added", Math.abs(place(seen) - where) < 1.5, `${where} ${place(seen)}`);
 
     const press = (key) => dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true }));
-    const share = () => -place(seen) / seen.offsetHeight;
+    /** Which part of that card is above the view. In a narrow window, the page scrolls as a whole. */
+    const share = () => (Math.max(0, box.getBoundingClientRect().top) - seen.getBoundingClientRect().top) / seen.offsetHeight;
     const shared = share();
     press("+");
     check("Ctrl and + zooms in one small step", await zoomed(width / 1.1), `${width} ${innerWidth}`);
-    check("the same card is still on top", Math.abs(share() - shared) < 0.04, `${shared} ${share()}`);
+    /** Does it end up there? How fast that goes depends on the computer. */
+    const stays = () => until(() => Math.abs(share() - shared) < 0.05, 3000);
+    check("the same card is still on top", await stays(), `${shared} ${share()}`);
     // Updates keep coming in while the window is being zoomed.
     let ticks = 0;
     const feed = setInterval(() => updateJobs([job(1 + (ticks++ % 30), { progress: ticks % 100, active: ticks % 2 ? [] : ["x"] })]), 5);
@@ -378,7 +381,14 @@
     const edge = () => $(".panel").getBoundingClientRect().right;
     const hidden = [...document.querySelectorAll("#tabs button:not([hidden])")].filter((tab) => tab.getBoundingClientRect().right > edge());
     check("all tabs stay in sight", hidden.length === 0, hidden.map((tab) => tab.textContent));
-    check("and nothing jumped during the downloads", Math.abs(share() - shared) < 0.06, `${shared} ${share()}`);
+    check("and nothing jumped during the downloads", await stays(), `${shared} ${share()}`);
+    // Whatever the size of this screen: once so far that the layout changes, and back again.
+    for (const [key, times, level, layout] of [["+", 2, 2, "visible"], ["-", 5, 1, "auto"], ["+", 3, 1.5]]) {
+      for (let n = 0; n < times; n += 1) press(key);
+      await zoomed(width / level);
+      if (layout) check(`the layout fits ${level * 100}%`, getComputedStyle(box).overflowY === layout, innerWidth);
+      check(`the same card is on top at ${level * 100}%`, await stays(), `${shared} ${share()}`);
+    }
     const wheel = (deltaY) =>
       dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey: true, clientX: 10, clientY: 10, bubbles: true, cancelable: true }));
     for (let n = 0; n < 12; n += 1) wheel(4);
@@ -395,6 +405,12 @@
     $("#zoom [data-zoom='1']").click();
     check("the buttons work too", (await zoomed(width / 1.1)) && $("#zoom-value").textContent === "110%");
     check("the size is remembered", await until(() => state.settings.zoom === 1.1), state.settings.zoom);
+    const larger = $("#zoom [data-zoom='1']");
+    larger.scrollIntoView({ block: "center" });
+    for (let n = 0; n < 5; n += 1) larger.click();
+    await zoomed(width / 2);
+    const spot = () => larger.getBoundingClientRect();
+    check("the buttons stay in sight", await until(() => spot().top >= 0 && spot().bottom <= innerHeight, 3000), `${spot().top} ${spot().bottom} ${innerHeight}`);
     $("#zoom-value").click();
     check("the number goes back to normal", await zoomed(width), `${width} ${innerWidth}`);
     const files = $("[data-setting=playlist_files]");

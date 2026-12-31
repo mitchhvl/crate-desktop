@@ -98,7 +98,7 @@ const FIRST = 6;
 let own = null;
 let ownRequest = 0;
 let again = 0;
-/** What Crate said last about reading the playlists at a service, and when. */
+/** What Crate said last about reading the playlists at a service. */
 const news = new Map();
 const queued = new Set();
 
@@ -118,14 +118,14 @@ async function searchOwn() {
   const same = own?.query === query && own.source === source;
   const [thorough, all] = same ? [own.thorough, own.all] : [own?.source === source && own.thorough, false];
   const from = source;
-  const sent = performance.now();
+  const before = news.get(from);
   const nothing = { playlists: [], tracks: [], more: 0, reading: null };
   const hits = await call("search_own", { source: from, query, thorough }).catch((error) => ({ ...nothing, error: error.message }));
   if (mine !== ownRequest) return;
   foundOwn({ query, source: from, thorough, all, hits });
-  // It can be done by the time this answer is here.
+  // The news that it is done can be here before this answer, even in the same millisecond.
   const last = news.get(from);
-  if (hits.reading && last?.at > sent && !last.reading) searchOwn();
+  if (hits.reading && last !== before && !last.reading) searchOwn();
 }
 
 /** This is what the user has with these words in it. */
@@ -192,7 +192,7 @@ function drawOwnState() {
 
 /** Crate got further with reading the user's playlists. */
 export function updateReading({ service, reading, error }) {
-  news.set(service, { reading, at: performance.now() });
+  news.set(service, { reading });
   if (!own || own.source !== service) return;
   Object.assign(own.hits, { reading, error });
   if (!reading) return void searchOwn();

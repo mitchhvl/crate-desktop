@@ -9,7 +9,6 @@ const LEVELS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 const [LEAST, MOST] = [LEVELS[0], LEVELS.at(-1)];
 /** Everything that scrolls, with what is in it. */
 const SCROLLERS = {
-  "html": ".panel, .card",
   ".panel": "[data-panel]:not([hidden]) > *",
   ".cards": ".card",
   ".track-list": ".track",
@@ -20,52 +19,77 @@ const SCROLLERS = {
 let level = 1;
 let applied = 1;
 let busy = false;
-let pointer = null;
+/** Tells where the user is pointing right now, if anywhere. */
+let pointer = () => null;
+
+/** What moves when you scroll in this list. In a narrow window, that is the page as a whole. */
+const scrollerOf = (list) =>
+  list.matches(".panel, .cards") && getComputedStyle($("#cards")).overflowY === "visible"
+    ? document.scrollingElement
+    : list;
 
 const areaOf = (box) =>
-  box === document.documentElement ? new DOMRect(0, 0, innerWidth, innerHeight) : box.getBoundingClientRect();
+  box === document.scrollingElement ? new DOMRect(0, 0, innerWidth, innerHeight) : box.getBoundingClientRect();
 
-/** Note for everything that scrolls which part of it is where. */
+const holds = (area, { x, y }) => x >= area.left && x <= area.right && y >= area.top && y <= area.bottom;
+
+/** Note for every list which part of it is where. */
 function remember() {
   const places = [];
+  const at = pointer();
   for (const [selector, items] of Object.entries(SCROLLERS)) {
-    for (const box of $$(selector, document)) {
+    for (const list of $$(selector, document)) {
+      const box = scrollerOf(list);
       const area = areaOf(box);
-      const { x, y } = pointer ?? { x: -1, y: -1 };
-      const under = x >= area.left && x <= area.right && y >= area.top && y <= area.bottom;
+      const under = at !== null && holds(area, at) && holds(list.getBoundingClientRect(), at);
       // Without a pointer to go by, hold on to what is at the top.
       if (!under && box.scrollTop <= 0) continue;
-      const line = under ? y : area.top;
-      const item = $$(items, box).find((node) => node.getBoundingClientRect().bottom > line);
+      const line = under ? at.y : area.top;
+      const item = $$(items, list).find((node) => node.getBoundingClientRect().bottom > line);
       if (!item) continue;
       const rect = item.getBoundingClientRect();
-      places.push({ box, item, y: under ? y : null, share: (line - rect.top) / Math.max(1, rect.height) });
+      // On a page that scrolls as a whole, the queue can still be far below.
+      if (rect.top > line + 100) continue;
+      // The pointer stays at the same part of the window, whatever the size of a pixel.
+      places.push({ list, item, y: under ? at.y / innerHeight : null, share: (line - rect.top) / Math.max(1, rect.height) });
     }
   }
-  return places;
+  // The layout can change, after which one page scrolls what were two lists. Then the last
+  // one counts: what the user points at, or else the queue.
+  return places.sort((a, b) => (a.y !== null) - (b.y !== null));
 }
 
-/** Put everything back, now that a pixel is `ratio` times what it was. */
-function restore(places, ratio) {
-  for (const { box, item, y, share } of places) {
+/** Put everything back, now that the page has another size. */
+function restore(places) {
+  for (const { list, item, y, share } of places) {
+    if (!item.isConnected) continue;
+    const box = scrollerOf(list);
     const rect = item.getBoundingClientRect();
-    const line = y === null ? areaOf(box).top : y * ratio;
+    const line = y === null ? areaOf(box).top : y * innerHeight;
     box.scrollTop += rect.top + share * rect.height - line;
   }
 }
 
-/** Runs `action` once the page has its new size, right before it is drawn. */
-function whenResized(action) {
-  return new Promise((done) => {
-    const finish = () => {
-      removeEventListener("resize", finish);
-      clearTimeout(timer);
-      action();
-      done();
-    };
-    const timer = setTimeout(finish, 250);
-    addEventListener("resize", finish);
-  });
+/** Show everything at another level. Done once the page has its new size, right before it is drawn. */
+async function show(next) {
+  const ratio = applied / next;
+  const width = innerWidth * ratio;
+  // Sizes are in whole pixels.
+  const fits = () => Math.abs(innerWidth - width) <= 1 + ratio;
+  let look;
+  // This can also be about the step before, so go by the size.
+  const resized = new Promise((done) => addEventListener("resize", (look = () => fits() && done())));
+  const answered = async () => {
+    await call("plugin:webview|set_webview_zoom", { value: next });
+    // A window that is out of sight does not tell that its size has changed. And if the user
+    // resizes the window meanwhile, it never gets the size that was expected.
+    if (!fits()) await new Promise((done) => setTimeout(done, 250));
+  };
+  try {
+    await Promise.race([resized, answered()]);
+  } finally {
+    removeEventListener("resize", look);
+  }
 }
 
 async function apply() {
@@ -76,9 +100,8 @@ async function apply() {
     while (applied !== level) {
       const next = level;
       const places = remember();
-      const ready = whenResized(() => restore(places, applied / next));
-      await call("plugin:webview|set_webview_zoom", { value: next });
-      await ready;
+      await show(next);
+      restore(places);
       applied = next;
     }
   } finally {
@@ -130,9 +153,14 @@ export function startZoom(saved) {
     const direction = { "+": 1, "=": 1, "-": -1, "_": -1, 0: 0 }[event.key];
     if (direction === undefined) return;
     event.preventDefault();
-    pointer = null;
+    pointer = () => null;
     step(direction);
   });
+
+  const follow = (event) => {
+    const [x, y] = [event.clientX / innerWidth, event.clientY / innerHeight];
+    pointer = () => ({ x: x * innerWidth, y: y * innerHeight });
+  };
 
   // A mouse wheel moves in leaps and a trackpad in tiny bits; both should feel the same.
   const wheel = (event) => {
@@ -140,7 +168,7 @@ export function startZoom(saved) {
     event.preventDefault();
     const lines = event.deltaMode === 1 ? 16 : 1;
     const distance = Math.max(-120, Math.min(120, event.deltaY * lines));
-    pointer = { x: event.clientX, y: event.clientY };
+    follow(event);
     zoomTo(level * Math.exp(-distance * (Math.abs(distance) < 40 ? 0.006 : 0.0009)));
   };
   addEventListener("wheel", wheel, { passive: false });
@@ -153,7 +181,7 @@ export function startZoom(saved) {
   });
   addEventListener("gesturechange", (event) => {
     event.preventDefault();
-    pointer = { x: event.clientX, y: event.clientY };
+    follow(event);
     zoomTo(from * event.scale);
   });
   addEventListener("gestureend", (event) => {
@@ -165,7 +193,11 @@ export function startZoom(saved) {
   $("#zoom").addEventListener("click", (event) => {
     const button = event.target.closest("[data-zoom]");
     if (!button) return;
-    pointer = null;
+    // The button stays where it is, to be pressed again.
+    pointer = () => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    };
     step(Number(button.dataset.zoom));
   });
 }
