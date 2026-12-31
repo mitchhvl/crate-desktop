@@ -53,7 +53,9 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { height: 100%; background: var(--bg); }
+/* Sizes are rounded to whole pixels of the screen, so the page can be one too wide when zoomed out.
+   That must not make it move sideways. */
+html { height: 100%; background: var(--bg); overflow-x: hidden; }
 body {
   margin: 0;
   height: 100%;

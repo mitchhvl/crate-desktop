@@ -394,10 +394,17 @@
     for (let n = 0; n < 12; n += 1) wheel(4);
     check("a trackpad zooms smoothly", (await until(() => innerWidth > width / 1.45)) && innerWidth < width / 0.9, innerWidth);
     clearInterval(feed);
-    for (const [key, times] of [["-", 9], ["+", 12]]) {
+    /** What is beyond the edge of the window, apart from what is in something that scrolls. */
+    const beyond = () =>
+      [...document.querySelectorAll("body, body *")]
+        .filter((node) => node.getBoundingClientRect().right > innerWidth + 0.5 && !node.parentElement.closest(".panel, .cards"))
+        .map((node) => `${node.tagName}.${node.className} ${node.getBoundingClientRect().right}`);
+    for (const [key, times, level] of [["-", 9, 0.5], ["+", 12, 2]]) {
       for (let n = 0; n < times; n += 1) press(key);
-      await zoomed(width / (key === "-" ? 0.5 : 2));
-      check(`nothing sticks out at ${key === "-" ? 50 : 200}%`, document.documentElement.scrollWidth <= innerWidth, `${document.documentElement.scrollWidth} ${innerWidth}`);
+      await zoomed(width / level);
+      // One pixel of the screen can be lost in rounding. That is two of the page at 50%.
+      const page = document.documentElement.scrollWidth;
+      check(`nothing sticks out at ${level * 100}%`, page <= innerWidth + Math.ceil(1 / level), `${page} ${innerWidth} ${beyond().slice(0, 5)}`);
     }
     press("0");
     check("Ctrl and 0 goes back to normal", await zoomed(width), `${width} ${innerWidth}`);
