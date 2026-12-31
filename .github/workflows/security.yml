@@ -3,40 +3,46 @@ name: Security
 on:
   pull_request:
   push:
-    branches:
-      - main
+    branches: [main]
+  schedule:
+    # New vulnerabilities are found without anything changing on our side.
+    - cron: "17 5 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  security:
+  dependencies:
+    name: Dependencies
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.13"
+          persist-credentials: false
 
-      - name: Install audit tools
-        run: python -m pip install --upgrade pip pip-audit bandit detect-secrets
+      # Known vulnerabilities, licences and where the code comes from; see deny.toml.
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          arguments: --all-features --locked
 
-      - name: Compile Python
-        run: python -m compileall -q backend app
+  secrets:
+    name: Secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # To find out which commits belong to a pull request.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Static security scan
-        run: bandit -r backend app build -x '*/.venv/*' -ll
-
-      - name: Secret scan
-        run: detect-secrets scan --all-files --exclude-files '(^|/)(\\.git|\\.venv|dist|build/build|node_modules)/'
-
-      - name: Dependency vulnerability scan
-        run: |
-          python -m venv /tmp/crate-audit-venv
-          /tmp/crate-audit-venv/bin/python -m pip install --upgrade pip
-          /tmp/crate-audit-venv/bin/pip install -r backend/requirements.txt
-          /tmp/crate-audit-venv/bin/pip install --no-deps "spotdl>=4.2.0"
-          SITE=$(/tmp/crate-audit-venv/bin/python -c "import site; print(site.getsitepackages()[0])")
-          pip-audit --path "$SITE" --progress-spinner off
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"

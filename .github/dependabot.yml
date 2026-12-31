@@ -1,0 +1,14 @@
+# Keeps the pinned versions from going stale. One pull request per kind, once a month;
+# security fixes come as soon as they are there.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      crates: { patterns: ["*"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
