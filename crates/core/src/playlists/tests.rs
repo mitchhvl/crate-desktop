@@ -281,6 +281,8 @@ struct World {
     copier: Arc<Copier>,
     /// Spotify, TIDAL and Deezer.
     shops: Arc<Mutex<[Shop; 3]>>,
+    /// Is thrown away when the test is over. Only a test for Mac and Linux looks inside.
+    #[cfg_attr(not(unix), allow(dead_code))]
     dir: tempfile::TempDir,
 }
 

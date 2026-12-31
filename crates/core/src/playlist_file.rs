@@ -58,8 +58,8 @@ fn text(entries: &[Entry], dir: &Path) -> String {
 /// The way from a folder to a file, so the list keeps working if both move together.
 fn relative(file: &Path, dir: &Path) -> PathBuf {
     let common = file.components().zip(dir.components()).take_while(|(a, b)| a == b).count();
-    // With only "/" in common, they are not in the same place at all.
-    if common < 2 {
+    // With only "/" or "C:\" in common, they are not in the same place at all.
+    if !file.components().take(common).any(|part| matches!(part, Component::Normal(_))) {
         return file.to_owned();
     }
     let up = dir.components().skip(common).map(|_| Component::ParentDir);
@@ -84,20 +84,37 @@ mod tests {
         Entry { file, artist: Some("Artist".into()), title: title.into(), seconds: Some(61.6) }
     }
 
+    /// The way this system writes a path.
+    fn native(path: &str) -> String {
+        path.replace('/', std::path::MAIN_SEPARATOR_STR)
+    }
+
     #[test]
     fn a_list_is_written_with_relative_paths() {
         let root = Path::new("/music/crate");
         let entries = [
             entry(root.join("Artist - One.aiff"), "One"),
-            entry(root.join("House/Åre 音.mp3"), "Two\nlines"),
-            Entry { artist: None, seconds: None, ..entry("/Volumes/usb/3.mp3".into(), "Three") },
+            entry(root.join("House").join("Åre 音.mp3"), "Two\nlines"),
+            Entry { artist: None, seconds: None, ..entry(native("/Volumes/usb/3.mp3").into(), "Three") },
         ];
         assert_eq!(
             text(&entries, &root.join(FOLDER)),
-            "#EXTM3U\n#EXTINF:62,Artist - One\n../Artist - One.aiff\n\
-             #EXTINF:62,Artist - Two lines\n../House/Åre 音.mp3\n\
-             #EXTINF:-1,Three\n/Volumes/usb/3.mp3\n"
+            native(
+                "#EXTM3U\n#EXTINF:62,Artist - One\n../Artist - One.aiff\n\
+                 #EXTINF:62,Artist - Two lines\n../House/Åre 音.mp3\n\
+                 #EXTINF:-1,Three\n/Volumes/usb/3.mp3\n"
+            )
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_is_not_a_place() {
+        let from = |file: &str| relative(Path::new(file), Path::new(r"C:\Music\Playlists"));
+        assert_eq!(from(r"C:\Music\House\1.mp3"), Path::new(r"..\House\1.mp3"));
+        for elsewhere in [r"C:\Users\sam\2.mp3", r"D:\Music\3.mp3", r"\\nas\music\4.mp3"] {
+            assert_eq!(from(elsewhere), Path::new(elsewhere));
+        }
     }
 
     #[test]
@@ -117,7 +134,7 @@ mod tests {
         let first = save("Warm: up", "a", &["1"]);
         assert!(first.ends_with("Playlists/Warm_ up (2).m3u8"));
         assert_eq!(save("Warm: up", "a", &["1", "2"]), first, "the same list again");
-        assert!(read(&first).contains("../2.mp3"));
+        assert!(read(&first).contains(&native("../2.mp3")));
         let other = save("Warm: up", "b", &["9"]);
         assert!(other.ends_with("Warm_ up (3).m3u8"), "another list with the same name");
 

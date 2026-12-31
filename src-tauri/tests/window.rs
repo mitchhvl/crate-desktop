@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 use tauri::Manager;
 use tauri::webview::Cookie;
 
-const PATIENCE: Duration = Duration::from_secs(40);
+/// Plenty, also for the slow computers this runs on at GitHub. If all goes well, it is over
+/// in ten seconds.
+const PATIENCE: Duration = Duration::from_secs(120);
 
 fn main() {
     if std::env::var_os("CRATE_DATA_DIR").is_some() {

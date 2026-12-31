@@ -46,7 +46,11 @@ jobs:
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
 
+      # From here on, a step also runs when the one before it failed. That way, one round
+      # shows everything that is wrong on a system.
       - name: Format
         if: runner.os == 'Linux'
         run: |
@@ -54,14 +58,17 @@ jobs:
           for file in ui/theme.js ui/js/*.js; do node --check "$file"; done
 
       - name: Lint
+        if: ${{ !cancelled() }}
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Test
-        run: cargo test --workspace --locked
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --locked --no-fail-fast
 
       # Opens the app for real and checks that the page and the engine understand each
       # other, and that the page cannot do anything it is not supposed to.
       - name: Test the window
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           run="cargo test --package crate-desktop --test window --locked"

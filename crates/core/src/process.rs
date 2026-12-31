@@ -426,7 +426,9 @@ mod tests {
         // Cargo sets plenty of variables for tests; none of them may leak through.
         assert!(!env.contains("CARGO"), "{env}");
         let out = capture(&sh("pwd"), &CancellationToken::new(), IDLE, 1 << 10).await.unwrap();
-        assert_eq!(out.stdout, b"/bin\n");
+        // On many Linux systems, /bin is a link to /usr/bin.
+        let folder = Path::new("/bin").canonicalize().unwrap();
+        assert_eq!(String::from_utf8(out.stdout).unwrap().trim_end(), folder.to_str().unwrap());
     }
 
     #[tokio::test]

@@ -18,7 +18,7 @@
       port1.onmessage = done;
       port2.postMessage(0);
     });
-  const until = async (condition, ms = 4000) => {
+  const until = async (condition, ms = 10_000) => {
     const end = performance.now() + ms;
     while (!condition() && performance.now() < end) await tick();
     return Boolean(condition());
@@ -128,7 +128,7 @@
     account("deezer");
     $("#site-login").click();
     // The other side of this test, in window.rs, now signs in.
-    check("the window notices a sign-in", await until(() => !$("#site-linked").hidden, 9000), $("#toasts").textContent);
+    check("the window notices a sign-in", await until(() => !$("#site-linked").hidden, 20_000), $("#toasts").textContent);
     check("and Crate shows it", $("#site-state").textContent.startsWith("signed in") && $("#account-pills .pl-deezer"));
     const green = () => [...document.querySelectorAll("#account-tabs .dot-on")].map((dot) => dot.parentNode.dataset.account).join();
     check("with a green dot, and only there", green() === "deezer" && document.querySelectorAll("#account-tabs .dot").length === 6, green());
